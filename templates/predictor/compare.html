@@ -1,0 +1,235 @@
+{% extends 'predictor/base.html' %}
+{% block title %}So sánh xe – ValuDrive AI{% endblock %}
+{% block nav_compare %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.compare-wrap{max-width:1200px;margin:0 auto;padding:40px 24px}
+.compare-header{text-align:center;margin-bottom:40px}
+.cars-grid{display:grid;grid-template-columns:1fr 80px 1fr;gap:0;align-items:start}
+.vs-divider{display:flex;align-items:center;justify-content:center;padding-top:80px}
+.vs-badge{width:48px;height:48px;background:var(--primary);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.car-form-wrap{background:#fff;border-radius:14px;padding:24px;border:1px solid var(--border);box-shadow:var(--shadow)}
+.car-label{text-align:center;font-size:16px;font-weight:700;margin-bottom:20px;padding:10px;border-radius:8px}
+.car-label.xe1{background:#eff6ff;color:var(--primary)}
+.car-label.xe2{background:#fef3c7;color:#d97706}
+.compare-result{display:none;margin-top:36px}
+.compare-result.show{display:block}
+.compare-cards{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.compare-card{background:#fff;border-radius:14px;border:1px solid var(--border);overflow:hidden;box-shadow:var(--shadow)}
+.compare-card-header{padding:16px 20px;font-size:16px;font-weight:700}
+.compare-card-header.xe1{background:var(--primary);color:#fff}
+.compare-card-header.xe2{background:#f59e0b;color:#fff}
+.compare-card-body{padding:20px}
+.compare-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:14px}
+.compare-row:last-child{border-bottom:none}
+.compare-row .ck{font-weight:500;color:var(--muted)}
+.compare-row .cv{font-weight:700}
+.winner-badge{display:inline-flex;align-items:center;gap:4px;background:#dcfce7;color:#16a34a;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:700}
+.btn-compare{width:100%;padding:13px;background:var(--primary);color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;margin-top:20px;transition:.15s}
+.btn-compare:hover{background:var(--primary-dark)}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="compare-wrap">
+  <div class="compare-header">
+    <div style="font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--primary);font-weight:600;margin-bottom:8px">Tính năng nổi bật</div>
+    <h1 style="font-size:32px;font-weight:800;margin-bottom:10px">So sánh 2 xe cùng lúc</h1>
+    <p style="color:var(--muted);font-size:15px">Nhập thông số 2 xe để AI phân tích và so sánh giá trị thị trường</p>
+  </div>
+
+  <form id="compareForm">
+    {% csrf_token %}
+    <div class="cars-grid">
+      <!-- XE 1 -->
+      <div class="car-form-wrap">
+        <div class="car-label xe1"><i class="fa-solid fa-car"></i> Xe thứ nhất</div>
+        {% for prefix,cls in forloop.parentloop|default:'' %}{% endfor %}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-group">
+            <label>Hãng xe</label>
+            <select name="xe1_hang_xe" class="hang-sel" data-target="xe1_ten_xe" required><option value="">-- Chọn --</option>{% for h in hang_xe_list %}<option>{{ h }}</option>{% endfor %}</select>
+          </div>
+          <div class="form-group">
+            <label>Dòng xe</label>
+            <select name="xe1_ten_xe" id="xe1_ten_xe" required><option value="">-- Chọn --</option></select>
+          </div>
+          <div class="form-group">
+            <label>Năm SX</label>
+            <input type="number" name="xe1_nam_san_xuat" value="2020" min="1990" max="2025">
+          </div>
+          <div class="form-group">
+            <label>Số km</label>
+            <input type="number" name="xe1_km_da_di" placeholder="50000" min="0">
+          </div>
+          <div class="form-group">
+            <label>Nhiên liệu</label>
+            <select name="xe1_nhien_lieu"><option>Xăng</option><option>Dầu</option><option>Điện</option><option>Hybrid</option></select>
+          </div>
+          <div class="form-group">
+            <label>Hộp số</label>
+            <select name="xe1_hop_so"><option>Tự động</option><option>Số sàn</option><option>CVT</option></select>
+          </div>
+          <div class="form-group">
+            <label>Tình trạng</label>
+            <select name="xe1_tinh_trang"><option>Như mới</option><option>Rất tốt</option><option selected>Tốt</option><option>Khá tốt</option><option>Cần sửa chữa</option></select>
+          </div>
+          <div class="form-group">
+            <label>Số chủ</label>
+            <select name="xe1_so_chu_so_huu"><option value="1">1 chủ</option><option value="2">2 chủ</option><option value="3">3 chủ</option></select>
+          </div>
+          <div class="form-group">
+            <label>Xuất xứ</label>
+            <select name="xe1_xuat_xu"><option>Lắp ráp trong nước</option><option>Nhập khẩu</option></select>
+          </div>
+          <div class="form-group">
+            <label>Màu xe</label>
+            <select name="xe1_mau_xe"><option>Trắng</option><option>Đen</option><option>Bạc</option><option>Xám</option><option>Đỏ</option></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="vs-divider"><div class="vs-badge">VS</div></div>
+
+      <!-- XE 2 -->
+      <div class="car-form-wrap">
+        <div class="car-label xe2"><i class="fa-solid fa-car-side"></i> Xe thứ hai</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="form-group">
+            <label>Hãng xe</label>
+            <select name="xe2_hang_xe" class="hang-sel" data-target="xe2_ten_xe" required><option value="">-- Chọn --</option>{% for h in hang_xe_list %}<option>{{ h }}</option>{% endfor %}</select>
+          </div>
+          <div class="form-group">
+            <label>Dòng xe</label>
+            <select name="xe2_ten_xe" id="xe2_ten_xe" required><option value="">-- Chọn --</option></select>
+          </div>
+          <div class="form-group">
+            <label>Năm SX</label>
+            <input type="number" name="xe2_nam_san_xuat" value="2020" min="1990" max="2025">
+          </div>
+          <div class="form-group">
+            <label>Số km</label>
+            <input type="number" name="xe2_km_da_di" placeholder="50000" min="0">
+          </div>
+          <div class="form-group">
+            <label>Nhiên liệu</label>
+            <select name="xe2_nhien_lieu"><option>Xăng</option><option>Dầu</option><option>Điện</option><option>Hybrid</option></select>
+          </div>
+          <div class="form-group">
+            <label>Hộp số</label>
+            <select name="xe2_hop_so"><option>Tự động</option><option>Số sàn</option><option>CVT</option></select>
+          </div>
+          <div class="form-group">
+            <label>Tình trạng</label>
+            <select name="xe2_tinh_trang"><option>Như mới</option><option>Rất tốt</option><option selected>Tốt</option><option>Khá tốt</option><option>Cần sửa chữa</option></select>
+          </div>
+          <div class="form-group">
+            <label>Số chủ</label>
+            <select name="xe2_so_chu_so_huu"><option value="1">1 chủ</option><option value="2">2 chủ</option><option value="3">3 chủ</option></select>
+          </div>
+          <div class="form-group">
+            <label>Xuất xứ</label>
+            <select name="xe2_xuat_xu"><option>Lắp ráp trong nước</option><option>Nhập khẩu</option></select>
+          </div>
+          <div class="form-group">
+            <label>Màu xe</label>
+            <select name="xe2_mau_xe"><option>Trắng</option><option>Đen</option><option>Bạc</option><option>Xám</option><option>Đỏ</option></select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center">
+      <button type="submit" class="btn-compare" style="max-width:400px;display:inline-block">
+        <i class="fa-solid fa-code-compare"></i> So sánh ngay
+      </button>
+    </div>
+  </form>
+
+  <!-- RESULT -->
+  <div class="compare-result" id="compareResult">
+    <div style="background:#fff;border-radius:14px;padding:20px 24px;border:1px solid var(--border);margin-bottom:24px;display:flex;align-items:center;gap:12px">
+      <i class="fa-solid fa-trophy" style="color:#f59e0b;font-size:20px"></i>
+      <div style="font-size:15px;font-weight:600" id="winnerText">—</div>
+    </div>
+    <div class="compare-cards" id="compareCards"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const HANG_DATA = {{ hang_xe_data|safe }};
+
+document.querySelectorAll('.hang-sel').forEach(sel => {
+  sel.addEventListener('change', function() {
+    const target = document.getElementById(this.dataset.target);
+    target.innerHTML = '<option value="">-- Chọn --</option>';
+    if (this.value && HANG_DATA[this.value]) {
+      HANG_DATA[this.value].forEach(m => target.innerHTML += `<option value="${m}">${m}</option>`);
+    }
+  });
+});
+
+document.getElementById('compareForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  showLoading();
+  const fd = new FormData(this);
+  try {
+    const res = await fetch('/compare-api/', {method:'POST', body:fd});
+    const data = await res.json();
+    hideLoading();
+    if (data.results) renderCompare(data.results);
+    else showToast(data.error || 'Lỗi', 'error');
+  } catch(err) {
+    hideLoading();
+    showToast('Lỗi kết nối', 'error');
+  }
+});
+
+function renderCompare(results) {
+  const r = document.getElementById('compareResult');
+  r.classList.add('show');
+
+  const [a, b] = results;
+  const winner = a.gia_du_doan < b.gia_du_doan ? `${a.hang_xe} ${a.ten_xe}` : `${b.hang_xe} ${b.ten_xe}`;
+  const diff = Math.abs(a.gia_du_doan - b.gia_du_doan);
+  document.getElementById('winnerText').innerHTML = 
+    `<strong>${winner}</strong> có giá trị thị trường tốt hơn, chênh lệch <strong>${fmtNum(diff)} triệu VNĐ</strong>`;
+
+  const cards = results.map((d, i) => {
+    const cls = i === 0 ? 'xe1' : 'xe2';
+    const rows = [
+      ['Giá dự đoán', `${fmtNum(d.gia_du_doan)} triệu`, 'var(--primary)'],
+      ['Khoảng giá', `${fmtNum(d.gia_min)} – ${fmtNum(d.gia_max)} tr`, ''],
+      ['Giá gốc', `${fmtNum(d.gia_goc)} triệu`, ''],
+      ['Khấu hao', `${d.ty_le_khau_hao}%`, 'var(--danger)'],
+      ['Độ tin cậy AI', `${d.do_tin_cay}%`, 'var(--success)'],
+    ];
+    return `
+      <div class="compare-card">
+        <div class="compare-card-header ${cls}">
+          <i class="fa-solid fa-car${i===1?'-side':''}"></i> ${d.hang_xe} ${d.ten_xe} (${d.nam_san_xuat})
+        </div>
+        <div class="compare-card-body">
+          ${rows.map(([k,v,c]) => `
+            <div class="compare-row">
+              <span class="ck">${k}</span>
+              <span class="cv" style="color:${c||'var(--text)'}">${v}</span>
+            </div>`).join('')}
+          <div style="margin-top:12px">
+            <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px">ĐỘ TIN CẬY</div>
+            <div style="height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden">
+              <div style="height:100%;width:${d.do_tin_cay}%;background:var(--primary);border-radius:4px;transition:width 1s"></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  });
+  document.getElementById('compareCards').innerHTML = cards.join('');
+  r.scrollIntoView({behavior:'smooth'});
+  showToast('So sánh hoàn tất!', 'success');
+}
+</script>
+{% endblock %}

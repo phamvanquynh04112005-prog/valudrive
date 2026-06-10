@@ -1,0 +1,78 @@
+{% extends 'predictor/base.html' %}
+{% block title %}Lịch sử dự đoán – ValuDrive AI{% endblock %}
+{% block nav_history %}active{% endblock %}
+
+{% block content %}
+<div style="max-width:1200px;margin:0 auto;padding:40px 24px">
+  <div style="margin-bottom:28px;display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <div style="font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--primary);font-weight:600;margin-bottom:6px">Dữ liệu lịch sử</div>
+      <h1 style="font-size:28px;font-weight:800">Lịch sử dự đoán</h1>
+    </div>
+    <div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 20px;text-align:center">
+      <div style="font-size:24px;font-weight:800;color:var(--primary)">{{ lich_su|length }}</div>
+      <div style="font-size:11px;color:var(--muted);font-weight:600">LƯỢT GẦN NHẤT</div>
+    </div>
+  </div>
+
+  {% if lich_su %}
+  <div style="background:#fff;border-radius:14px;border:1px solid var(--border);overflow:hidden;box-shadow:var(--shadow)">
+    <table class="history-table" style="box-shadow:none">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Xe</th>
+          <th>Năm SX</th>
+          <th>Km đã đi</th>
+          <th>Nhiên liệu</th>
+          <th>Tình trạng</th>
+          <th>Giá gốc</th>
+          <th>Giá dự đoán</th>
+          <th>Khấu hao</th>
+          <th>Độ tin cậy</th>
+          <th>Thời gian</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in lich_su %}
+        <tr>
+          <td style="color:var(--muted);font-size:12px">{{ forloop.counter }}</td>
+          <td>
+            <div style="font-weight:600">{{ h.hang_xe }} {{ h.ten_xe }}</div>
+            <div style="font-size:11px;color:var(--muted)">{{ h.xuat_xu }} · {{ h.mau_xe }}</div>
+          </td>
+          <td>{{ h.nam_san_xuat }}</td>
+          <td>{{ h.km_da_di|floatformat:0 }} km</td>
+          <td>{{ h.nhien_lieu }}</td>
+          <td><span class="badge badge-blue">{{ h.tinh_trang }}</span></td>
+          <td style="color:var(--muted)">{{ h.gia_goc|floatformat:0 }} tr</td>
+          <td><strong style="color:var(--primary)">{{ h.gia_du_doan|floatformat:0 }} tr</strong></td>
+          <td>
+            {% if h.ty_le_khau_hao > 40 %}
+              <span style="color:var(--danger);font-weight:600">-{{ h.ty_le_khau_hao }}%</span>
+            {% elif h.ty_le_khau_hao > 20 %}
+              <span style="color:var(--warning);font-weight:600">-{{ h.ty_le_khau_hao }}%</span>
+            {% else %}
+              <span style="color:var(--success);font-weight:600">-{{ h.ty_le_khau_hao }}%</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if h.do_tin_cay >= 80 %}<span class="badge badge-green">{{ h.do_tin_cay|floatformat:0 }}%</span>
+            {% elif h.do_tin_cay >= 60 %}<span class="badge badge-yellow">{{ h.do_tin_cay|floatformat:0 }}%</span>
+            {% else %}<span class="badge badge-red">{{ h.do_tin_cay|floatformat:0 }}%</span>{% endif %}
+          </td>
+          <td style="color:var(--muted);font-size:12px">{{ h.thoi_gian|date:"d/m/Y H:i" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div style="background:#fff;border-radius:14px;padding:60px;text-align:center;border:1px solid var(--border)">
+    <i class="fa-solid fa-clock-rotate-left" style="font-size:48px;color:#e2e8f0;margin-bottom:16px;display:block"></i>
+    <div style="font-size:18px;font-weight:600;color:var(--muted)">Chưa có lịch sử dự đoán</div>
+    <a href="/" style="display:inline-block;margin-top:16px;padding:10px 24px;background:var(--primary);color:#fff;border-radius:8px;font-weight:600;font-size:14px">Dự đoán xe ngay</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
