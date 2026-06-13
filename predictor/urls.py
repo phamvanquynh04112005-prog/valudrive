@@ -10,4 +10,5 @@ urlpatterns = [
     path('history/',      views.history_view,  name='history'),
     path('about/',        views.about_view,    name='about'),
     path('get-models/',   views.get_models,    name='get_models'),
+    path('get-nam-sx/',   views.get_nam_sx,    name='get_nam_sx'),
 ]

@@ -45,23 +45,22 @@
       <!-- XE 1 -->
       <div class="car-form-wrap">
         <div class="car-label xe1"><i class="fa-solid fa-car"></i> Xe thứ nhất</div>
-        {% for prefix,cls in forloop.parentloop|default:'' %}{% endfor %}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div class="form-group">
             <label>Hãng xe</label>
-            <select name="xe1_hang_xe" class="hang-sel" data-target="xe1_ten_xe" required><option value="">-- Chọn --</option>{% for h in hang_xe_list %}<option>{{ h }}</option>{% endfor %}</select>
+            <select name="xe1_hang_xe" class="hang-sel" data-prefix="xe1" required><option value="">-- Chọn --</option>{% for h in hang_xe_list %}<option>{{ h }}</option>{% endfor %}</select>
           </div>
           <div class="form-group">
             <label>Dòng xe</label>
-            <select name="xe1_ten_xe" id="xe1_ten_xe" required><option value="">-- Chọn --</option></select>
+            <select name="xe1_ten_xe" id="xe1_ten_xe" class="ten-sel" data-prefix="xe1" required disabled><option value="">-- Chọn hãng trước --</option></select>
           </div>
           <div class="form-group">
             <label>Năm SX</label>
-            <input type="number" name="xe1_nam_san_xuat" value="2020" min="1990" max="2025">
+            <select name="xe1_nam_san_xuat" id="xe1_nam_san_xuat" required disabled><option value="">-- Chọn dòng xe trước --</option></select>
           </div>
           <div class="form-group">
             <label>Số km</label>
-            <input type="number" name="xe1_km_da_di" placeholder="50000" min="0">
+            <input type="number" name="xe1_km_da_di" placeholder="50000" min="0" required>
           </div>
           <div class="form-group">
             <label>Nhiên liệu</label>
@@ -98,19 +97,19 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div class="form-group">
             <label>Hãng xe</label>
-            <select name="xe2_hang_xe" class="hang-sel" data-target="xe2_ten_xe" required><option value="">-- Chọn --</option>{% for h in hang_xe_list %}<option>{{ h }}</option>{% endfor %}</select>
+            <select name="xe2_hang_xe" class="hang-sel" data-prefix="xe2" required><option value="">-- Chọn --</option>{% for h in hang_xe_list %}<option>{{ h }}</option>{% endfor %}</select>
           </div>
           <div class="form-group">
             <label>Dòng xe</label>
-            <select name="xe2_ten_xe" id="xe2_ten_xe" required><option value="">-- Chọn --</option></select>
+            <select name="xe2_ten_xe" id="xe2_ten_xe" class="ten-sel" data-prefix="xe2" required disabled><option value="">-- Chọn hãng trước --</option></select>
           </div>
           <div class="form-group">
             <label>Năm SX</label>
-            <input type="number" name="xe2_nam_san_xuat" value="2020" min="1990" max="2025">
+            <select name="xe2_nam_san_xuat" id="xe2_nam_san_xuat" required disabled><option value="">-- Chọn dòng xe trước --</option></select>
           </div>
           <div class="form-group">
             <label>Số km</label>
-            <input type="number" name="xe2_km_da_di" placeholder="50000" min="0">
+            <input type="number" name="xe2_km_da_di" placeholder="50000" min="0" required>
           </div>
           <div class="form-group">
             <label>Nhiên liệu</label>
@@ -160,14 +159,50 @@
 
 {% block extra_js %}
 <script>
-const HANG_DATA = {{ hang_xe_data|safe }};
+const HANG_DATA = JSON.parse('{{ hang_xe_data|default:"{}"|escapejs }}');
+const NAM_SX_DATA = JSON.parse('{{ nam_sx_data|default:"{}"|escapejs }}');
+const NAM_HIEN_TAI = Number('{{ nam_hien_tai|default:"0" }}');
 
+// Hãng -> Dòng xe
 document.querySelectorAll('.hang-sel').forEach(sel => {
   sel.addEventListener('change', function() {
-    const target = document.getElementById(this.dataset.target);
-    target.innerHTML = '<option value="">-- Chọn --</option>';
+    const prefix = this.dataset.prefix;
+    const tenSel = document.getElementById(prefix + '_ten_xe');
+    const namSel = document.getElementById(prefix + '_nam_san_xuat');
+
+    tenSel.innerHTML = '<option value="">-- Chọn --</option>';
+    namSel.innerHTML = '<option value="">-- Chọn dòng xe trước --</option>';
+    namSel.disabled = true;
+
     if (this.value && HANG_DATA[this.value]) {
-      HANG_DATA[this.value].forEach(m => target.innerHTML += `<option value="${m}">${m}</option>`);
+      tenSel.disabled = false;
+      HANG_DATA[this.value].forEach(m => tenSel.innerHTML += `<option value="${m}">${m}</option>`);
+    } else {
+      tenSel.disabled = true;
+      tenSel.innerHTML = '<option value="">-- Chọn hãng trước --</option>';
+    }
+  });
+});
+
+// Dòng xe -> Năm SX
+document.querySelectorAll('.ten-sel').forEach(sel => {
+  sel.addEventListener('change', function() {
+    const prefix = this.dataset.prefix;
+    const hangSel = document.querySelector(`select[name="${prefix}_hang_xe"]`);
+    const namSel = document.getElementById(prefix + '_nam_san_xuat');
+    const hang = hangSel.value;
+    const ten = this.value;
+
+    namSel.innerHTML = '';
+    if (hang && ten && NAM_SX_DATA[hang] && NAM_SX_DATA[hang][ten] !== undefined) {
+      namSel.disabled = false;
+      const namBatDau = NAM_SX_DATA[hang][ten];
+      for (let nam = NAM_HIEN_TAI; nam >= namBatDau; nam--) {
+        namSel.innerHTML += `<option value="${nam}">${nam}</option>`;
+      }
+    } else {
+      namSel.disabled = true;
+      namSel.innerHTML = '<option value="">-- Chọn dòng xe trước --</option>';
     }
   });
 });
@@ -189,14 +224,24 @@ document.getElementById('compareForm').addEventListener('submit', async function
 });
 
 function renderCompare(results) {
+  if (!results || results.length !== 2) {
+    showToast('Dữ liệu so sánh không hợp lệ', 'error');
+    return;
+  }
+
   const r = document.getElementById('compareResult');
   r.classList.add('show');
 
   const [a, b] = results;
-  const winner = a.gia_du_doan < b.gia_du_doan ? `${a.hang_xe} ${a.ten_xe}` : `${b.hang_xe} ${b.ten_xe}`;
+  let winnerText = '';
   const diff = Math.abs(a.gia_du_doan - b.gia_du_doan);
-  document.getElementById('winnerText').innerHTML = 
-    `<strong>${winner}</strong> có giá trị thị trường tốt hơn, chênh lệch <strong>${fmtNum(diff)} triệu VNĐ</strong>`;
+  if (a.gia_du_doan === b.gia_du_doan) {
+    winnerText = 'Hai xe có giá trị thị trường tương đương.';
+  } else {
+    const winner = a.gia_du_doan < b.gia_du_doan ? `${a.hang_xe} ${a.ten_xe}` : `${b.hang_xe} ${b.ten_xe}`;
+    winnerText = `<strong>${winner}</strong> có giá trị thị trường tốt hơn, chênh lệch <strong>${fmtNum(diff)} triệu VNĐ</strong>`;
+  }
+  document.getElementById('winnerText').innerHTML = winnerText;
 
   const cards = results.map((d, i) => {
     const cls = i === 0 ? 'xe1' : 'xe2';

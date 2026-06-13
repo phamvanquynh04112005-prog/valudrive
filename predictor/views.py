@@ -2,13 +2,16 @@ import os, json
 import joblib
 import numpy as np
 import pandas as pd
+from datetime import datetime
 from django.shortcuts import render
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.db.models import Count, Avg, Min, Max
 from .models import LichSuDuDoan
+from .nam_ra_mat import NAM_RA_MAT, get_nam_options
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+NAM_HIEN_TAI = datetime.now().year
 
 try:
     model    = joblib.load(os.path.join(BASE_DIR, 'car_model.pkl'))
@@ -19,6 +22,12 @@ try:
 except:
     MODEL_LOADED = False
     MODEL_METRICS = {'r2': 0, 'mae': 0, 'mape': 0, 'n_samples': 0}
+
+# Model mới (v2) có thêm 2 feature: tuoi_xe, km_per_year.
+# Kiểm tra xem model hiện tại có cần 2 feature này không, để tương thích
+# với cả model cũ (11 features) và model mới (13 features).
+MODEL_N_FEATURES = getattr(model, 'n_features_in_', 11) if MODEL_LOADED else 11
+MODEL_HAS_EXTRA_FEATURES = MODEL_N_FEATURES >= 13
 
 HANG_XE_DATA = {
     "Toyota":        ["Camry","Corolla","Vios","Fortuner","Innova","Yaris","Rush","Hilux"],
@@ -46,22 +55,38 @@ GIA_GOC = {
     "BMW":           {"320i":1800,"330i":2100,"520i":2300,"530i":2700,"X3":2150,"X5":3200,"118i":1400},
 }
 
+# Năm bắt đầu hợp lệ cho từng dòng xe -> dùng để dựng selectbox năm SX động
+NAM_SX_DATA = {
+    hang: {ten: NAM_RA_MAT.get(hang, {}).get(ten, 2010) for ten in models_list}
+    for hang, models_list in HANG_XE_DATA.items()
+}
+
+
 def encode(col, val):
     le = encoders[col]
     if val in le.classes_:
         return int(le.transform([val])[0])
     return 0
 
+
 def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
                hop_so, tinh_trang, so_chu, xuat_xu, mau_xe):
     gia_goc = float(GIA_GOC.get(hang_xe, {}).get(ten_xe, 500))
-    features = np.array([[
+
+    base_features = [
         encode('hang_xe', hang_xe), encode('ten_xe', ten_xe),
         nam_san_xuat, km_da_di,
         encode('nhien_lieu', nhien_lieu), encode('hop_so', hop_so),
         encode('tinh_trang', tinh_trang), so_chu,
         encode('xuat_xu', xuat_xu), encode('mau_xe', mau_xe), gia_goc,
-    ]])
+    ]
+
+    if MODEL_HAS_EXTRA_FEATURES:
+        tuoi_xe = max(NAM_HIEN_TAI - nam_san_xuat, 0)
+        km_per_year = km_da_di / (tuoi_xe + 1)
+        base_features += [tuoi_xe, km_per_year]
+
+    features = np.array([base_features])
     gia_du_doan = round(float(model.predict(features)[0]), 2)
 
     # Độ tin cậy: dùng std của cây trong forest
@@ -81,6 +106,8 @@ def index(request):
         'hang_xe_list': list(HANG_XE_DATA.keys()),
         'hang_xe_data': json.dumps(HANG_XE_DATA),
         'gia_goc_data': json.dumps(GIA_GOC),
+        'nam_sx_data': json.dumps(NAM_SX_DATA),
+        'nam_hien_tai': NAM_HIEN_TAI,
         'model_loaded': MODEL_LOADED,
         'model_metrics': MODEL_METRICS,
         'lich_su': lich_su,
@@ -109,8 +136,13 @@ def predict_view(request):
         # Validation
         if not hang_xe or not ten_xe:
             return JsonResponse({'error': 'Vui lòng chọn hãng xe và dòng xe'}, status=400)
-        if nam_san_xuat < 1990 or nam_san_xuat > 2025:
-            return JsonResponse({'error': 'Năm sản xuất không hợp lệ (1990-2025)'}, status=400)
+
+        nam_bat_dau = NAM_RA_MAT.get(hang_xe, {}).get(ten_xe, 1990)
+        if nam_san_xuat < nam_bat_dau or nam_san_xuat > NAM_HIEN_TAI:
+            return JsonResponse({
+                'error': f'Năm sản xuất không hợp lệ cho {hang_xe} {ten_xe} '
+                         f'({nam_bat_dau}-{NAM_HIEN_TAI})'
+            }, status=400)
         if km_da_di < 0 or km_da_di > 1000000:
             return JsonResponse({'error': 'Số km không hợp lệ'}, status=400)
 
@@ -159,6 +191,8 @@ def compare_view(request):
         'hang_xe_list': list(HANG_XE_DATA.keys()),
         'hang_xe_data': json.dumps(HANG_XE_DATA),
         'gia_goc_data': json.dumps(GIA_GOC),
+        'nam_sx_data': json.dumps(NAM_SX_DATA),
+        'nam_hien_tai': NAM_HIEN_TAI,
         'model_loaded': MODEL_LOADED,
     }
     return render(request, 'predictor/compare.html', context)
@@ -173,16 +207,25 @@ def compare_api(request):
     results = []
     for prefix in ['xe1_', 'xe2_']:
         try:
-            hang  = request.POST.get(prefix+'hang_xe','')
-            ten   = request.POST.get(prefix+'ten_xe','')
-            nam   = int(request.POST.get(prefix+'nam_san_xuat', 2020))
-            km    = int(request.POST.get(prefix+'km_da_di', 50000))
+            hang  = request.POST.get(prefix+'hang_xe','').strip()
+            ten   = request.POST.get(prefix+'ten_xe','').strip()
+            nam   = int(request.POST.get(prefix+'nam_san_xuat', 0))
+            km    = int(request.POST.get(prefix+'km_da_di', -1))
             nl    = request.POST.get(prefix+'nhien_lieu','Xăng')
             hs    = request.POST.get(prefix+'hop_so','Tự động')
             tt    = request.POST.get(prefix+'tinh_trang','Tốt')
             chu   = int(request.POST.get(prefix+'so_chu_so_huu', 1))
             xx    = request.POST.get(prefix+'xuat_xu','Nhập khẩu')
             mau   = request.POST.get(prefix+'mau_xe','Trắng')
+
+            if not hang or not ten:
+                return JsonResponse({'error': f'{prefix} Vui lòng chọn hãng xe và dòng xe'}, status=400)
+
+            nam_bat_dau = NAM_RA_MAT.get(hang, {}).get(ten, 1990)
+            if nam < nam_bat_dau or nam > NAM_HIEN_TAI:
+                return JsonResponse({'error': f'{prefix} Năm sản xuất không hợp lệ cho {hang} {ten} ({nam_bat_dau}-{NAM_HIEN_TAI})'}, status=400)
+            if km < 0 or km > 1000000:
+                return JsonResponse({'error': f'{prefix} Số km không hợp lệ'}, status=400)
 
             gia, goc, tin_cay = do_predict(hang, ten, nam, km, nl, hs, tt, chu, xx, mau)
             results.append({
@@ -193,8 +236,10 @@ def compare_api(request):
                 'ty_le_khau_hao': round((goc-gia)/goc*100, 1),
                 'gia_min': round(gia*0.95,1), 'gia_max': round(gia*1.05,1),
             })
+        except ValueError as e:
+            return JsonResponse({'error': f'{prefix} Dữ liệu không hợp lệ: {str(e)}'}, status=400)
         except Exception as e:
-            return JsonResponse({'error': f'{prefix}: {str(e)}'}, status=400)
+            return JsonResponse({'error': f'{prefix} {str(e)}'}, status=400)
 
     return JsonResponse({'results': results})
 
@@ -244,3 +289,11 @@ def get_models(request):
     models_list = HANG_XE_DATA.get(hang, [])
     gia_goc_map = GIA_GOC.get(hang, {})
     return JsonResponse({'models': models_list, 'gia_goc': gia_goc_map})
+
+
+def get_nam_sx(request):
+    """Trả về list năm SX hợp lệ (mới -> cũ) cho 1 dòng xe cụ thể."""
+    hang = request.GET.get('hang', '')
+    ten  = request.GET.get('ten', '')
+    nam_options = get_nam_options(hang, ten, NAM_HIEN_TAI)
+    return JsonResponse({'nam_options': nam_options})

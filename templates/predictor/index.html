@@ -51,7 +51,7 @@
           </div>
           <div class="form-group">
             <label>Năm sản xuất</label>
-            <input type="number" name="nam_san_xuat" id="namSX" placeholder="2020" min="1990" max="2025" required>
+            <input type="number" name="nam_san_xuat" id="namSX" placeholder="2020" min="1990" max="{{ nam_hien_tai }}" required>
             <span class="field-error" id="err_nam"></span>
           </div>
           <div class="form-group">
@@ -296,8 +296,9 @@
 
 {% block extra_js %}
 <script>
-const HANG_DATA = {{ hang_xe_data|safe }};
-const GIA_GOC  = {{ gia_goc_data|safe }};
+const HANG_DATA = JSON.parse('{{ hang_xe_data|default:"{}"|escapejs }}');
+const GIA_GOC  = JSON.parse('{{ gia_goc_data|default:"{}"|escapejs }}');
+const NAM_HIEN_TAI = Number('{{ nam_hien_tai|default:"0" }}');
 
 // Dropdown động
 document.getElementById('hangXe').addEventListener('change', function() {
@@ -358,7 +359,7 @@ function validateForm() {
   if (!hang.value) { hang.classList.add('error'); err('err_hang', 'Vui lòng chọn hãng xe'); }
   if (!ten.value)  { ten.classList.add('error');  err('err_ten', 'Vui lòng chọn dòng xe'); }
   const namV = parseInt(nam.value);
-  if (!nam.value || namV < 1990 || namV > 2025) { nam.classList.add('error'); err('err_nam', 'Năm từ 1990 đến 2025'); }
+  if (!nam.value || namV < 1990 || namV > NAM_HIEN_TAI) { nam.classList.add('error'); err('err_nam', `Năm từ 1990 đến ${NAM_HIEN_TAI}`); }
   const kmV = parseInt(km.value);
   if (!km.value || kmV < 0 || kmV > 1000000) { km.classList.add('error'); err('err_km', 'Km từ 0 đến 1,000,000'); }
   return ok;
