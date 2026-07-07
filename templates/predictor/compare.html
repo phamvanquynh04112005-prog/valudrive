@@ -161,7 +161,20 @@
 <script>
 const HANG_DATA = JSON.parse('{{ hang_xe_data|default:"{}"|escapejs }}');
 const NAM_SX_DATA = JSON.parse('{{ nam_sx_data|default:"{}"|escapejs }}');
+const CAR_SPECS_DATA = JSON.parse('{{ car_specs_data|default:"{}"|escapejs }}');
 const NAM_HIEN_TAI = Number('{{ nam_hien_tai|default:"0" }}');
+
+function setPrefixedSelectOptions(prefix, field, values, fallbackValues) {
+  const sel = document.querySelector(`select[name="${prefix}_${field}"]`);
+  const options = values && values.length ? values : fallbackValues;
+  sel.innerHTML = options.map((v, idx) => `<option value="${v}" ${idx === 0 ? 'selected' : ''}>${v}</option>`).join('');
+}
+
+function updatePrefixedCarSpecs(prefix, hang, ten) {
+  const spec = hang && ten && CAR_SPECS_DATA[hang] ? CAR_SPECS_DATA[hang][ten] : null;
+  setPrefixedSelectOptions(prefix, 'nhien_lieu', spec ? spec.nhien_lieu : null, ['Xăng', 'Dầu', 'Điện', 'Hybrid']);
+  setPrefixedSelectOptions(prefix, 'hop_so', spec ? spec.hop_so : null, ['Tự động', 'Số sàn', 'CVT']);
+}
 
 // Hãng -> Dòng xe
 document.querySelectorAll('.hang-sel').forEach(sel => {
@@ -173,6 +186,7 @@ document.querySelectorAll('.hang-sel').forEach(sel => {
     tenSel.innerHTML = '<option value="">-- Chọn --</option>';
     namSel.innerHTML = '<option value="">-- Chọn dòng xe trước --</option>';
     namSel.disabled = true;
+    updatePrefixedCarSpecs(prefix, '', '');
 
     if (this.value && HANG_DATA[this.value]) {
       tenSel.disabled = false;
@@ -192,6 +206,7 @@ document.querySelectorAll('.ten-sel').forEach(sel => {
     const namSel = document.getElementById(prefix + '_nam_san_xuat');
     const hang = hangSel.value;
     const ten = this.value;
+    updatePrefixedCarSpecs(prefix, hang, ten);
 
     namSel.innerHTML = '';
     if (hang && ten && NAM_SX_DATA[hang] && NAM_SX_DATA[hang][ten] !== undefined) {

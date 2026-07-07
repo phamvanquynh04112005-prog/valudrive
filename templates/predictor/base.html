@@ -45,8 +45,15 @@ input,select,button{font-family:inherit}
 .nav-link{padding:8px 14px;border-radius:8px;font-size:14px;font-weight:500;color:var(--muted);transition:.15s}
 .nav-link:hover{background:#f1f5f9;color:var(--text)}
 .nav-link.active{color:var(--primary);background:#eff6ff}
-.nav-cta{padding:8px 18px;background:var(--primary);color:#fff;border-radius:8px;font-size:14px;font-weight:600;transition:.15s}
+.nav-cta{padding:8px 18px;background:var(--primary);color:#fff;border-radius:8px;font-size:14px;font-weight:600;transition:.15s;border:none;cursor:pointer}
 .nav-cta:hover{background:var(--primary-dark)}
+.nav-user{display:flex;align-items:center;gap:10px}
+.nav-username{font-size:13px;font-weight:600;color:var(--text);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-logout{background:none;border:none;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;padding:8px 10px;border-radius:8px}
+.nav-logout:hover{background:#f1f5f9;color:var(--danger)}
+.nav-auth{display:flex;align-items:center;gap:8px}
+.nav-auth .nav-link{white-space:nowrap}
+.navbar > .nav-cta{display:none}
 
 /* ─── LAYOUT ─── */
 .page{min-height:calc(100vh - 64px)}
@@ -238,6 +245,20 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
     <a href="/about/" class="nav-link {% block nav_about %}{% endblock %}">Về chúng tôi</a>
   </div>
   <a href="/compare/" class="nav-cta">So sánh xe <i class="fa-solid fa-arrow-right" style="font-size:11px;margin-left:4px"></i></a>
+  {% if request.user.is_authenticated %}
+  <div class="nav-user">
+    <span class="nav-username"><i class="fa-solid fa-user" style="color:var(--primary);margin-right:6px"></i>{{ request.user.username }}</span>
+    <form action="{% url 'logout' %}" method="post">
+      {% csrf_token %}
+      <button type="submit" class="nav-logout">Đăng xuất</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="nav-auth">
+    <a href="{% url 'login' %}" class="nav-link">Đăng nhập</a>
+    <a href="{% url 'register' %}" class="nav-cta">Đăng ký</a>
+  </div>
+  {% endif %}
 </nav>
 
 <div class="loading-overlay" id="loadingOverlay">

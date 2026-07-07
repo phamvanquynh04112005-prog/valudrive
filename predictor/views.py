@@ -33,6 +33,19 @@ except:
 MODEL_N_FEATURES = getattr(model, 'n_features_in_', 11) if MODEL_LOADED else 11
 MODEL_HAS_EXTRA_FEATURES = MODEL_N_FEATURES >= 13
 
+EV_MODEL_KEYWORDS = [
+    'e-tron', ' ev', 'ev ', 'ioniq', 'mach-e', 'lightning', 'bolt',
+    'lyriq', 'optiq', 'vistiq', 'hummer ev', 'sierra ev', 'prologue',
+    'leaf', 'ariya', 'taycan', 'eqb', 'eqc', 'eqe', 'eqs',
+    'model 3', 'model s', 'model x', 'model y', 'vf ',
+]
+
+
+def is_electric_model(ten_xe):
+    name = f' {ten_xe} '.lower()
+    return any(keyword in name for keyword in EV_MODEL_KEYWORDS)
+
+
 def load_car_options():
     df = pd.read_csv(os.path.join(BASE_DIR, 'cars_dataset.csv'), encoding='utf-8-sig')
     try:
@@ -61,6 +74,18 @@ def load_car_options():
         for hang, group in df.groupby('hang_xe', sort=True)
     }
 
+    car_specs_data = {}
+    for (hang, ten), group in df.groupby(['hang_xe', 'ten_xe'], sort=True):
+        spec = {}
+        for col in ['nhien_lieu', 'hop_so']:
+            values = group[col].dropna().astype(str).str.strip()
+            spec[col] = values.value_counts().index.tolist()
+        if is_electric_model(ten):
+            spec['nhien_lieu'] = ['Điện']
+            if 'Tự động' in spec.get('hop_so', []):
+                spec['hop_so'] = ['Tự động']
+        car_specs_data.setdefault(hang, {})[ten] = spec
+
     nam_sx_data = {}
     for (hang, ten), nam_min in df.groupby(['hang_xe', 'ten_xe'])['nam_san_xuat'].min().items():
         nam_bat_dau = int(NAM_RA_MAT.get(hang, {}).get(ten, nam_min))
@@ -69,10 +94,10 @@ def load_car_options():
         nam_bat_dau = max(nam_bat_dau, int(nam_min))
         nam_sx_data.setdefault(hang, {})[ten] = max(min(nam_bat_dau, NAM_HIEN_TAI), 1990)
 
-    return hang_xe_data, gia_goc, nam_sx_data
+    return hang_xe_data, gia_goc, nam_sx_data, car_specs_data
 
 
-HANG_XE_DATA, GIA_GOC, NAM_SX_DATA = load_car_options()
+HANG_XE_DATA, GIA_GOC, NAM_SX_DATA, CAR_SPECS_DATA = load_car_options()
 def encode(col, val):
     le = encoders[col]
     if val in le.classes_:
@@ -108,6 +133,19 @@ def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
 
     return gia_du_doan, gia_goc, do_tin_cay
 
+
+def normalize_car_specs(hang_xe, ten_xe, nhien_lieu, hop_so):
+    spec = CAR_SPECS_DATA.get(hang_xe, {}).get(ten_xe, {})
+    fuel_options = spec.get('nhien_lieu') or []
+    transmission_options = spec.get('hop_so') or []
+
+    if fuel_options and nhien_lieu not in fuel_options:
+        nhien_lieu = fuel_options[0]
+    if transmission_options and hop_so not in transmission_options:
+        hop_so = transmission_options[0]
+
+    return nhien_lieu, hop_so
+
 # ─── Views ────────────────────────────────────────────────────────────────────
 
 def index(request):
@@ -118,6 +156,7 @@ def index(request):
         'hang_xe_data': json.dumps(HANG_XE_DATA),
         'gia_goc_data': json.dumps(GIA_GOC),
         'nam_sx_data': json.dumps(NAM_SX_DATA),
+        'car_specs_data': json.dumps(CAR_SPECS_DATA),
         'nam_hien_tai': NAM_HIEN_TAI,
         'model_loaded': MODEL_LOADED,
         'model_metrics': MODEL_METRICS,
@@ -130,7 +169,7 @@ def index(request):
 def get_history_queryset(request):
     if request.user.is_authenticated:
         return LichSuDuDoan.objects.filter(user=request.user)
-    return LichSuDuDoan.objects.all()
+    return LichSuDuDoan.objects.none()
 
 
 def login_view(request):
@@ -210,6 +249,8 @@ def predict_view(request):
         if km_da_di < 0 or km_da_di > 1000000:
             return JsonResponse({'error': 'Số km không hợp lệ'}, status=400)
 
+        nhien_lieu, hop_so = normalize_car_specs(hang_xe, ten_xe, nhien_lieu, hop_so)
+
         gia_du_doan, gia_goc, do_tin_cay = do_predict(
             hang_xe, ten_xe, nam_san_xuat, km_da_di,
             nhien_lieu, hop_so, tinh_trang, so_chu, xuat_xu, mau_xe
@@ -257,6 +298,7 @@ def compare_view(request):
         'hang_xe_data': json.dumps(HANG_XE_DATA),
         'gia_goc_data': json.dumps(GIA_GOC),
         'nam_sx_data': json.dumps(NAM_SX_DATA),
+        'car_specs_data': json.dumps(CAR_SPECS_DATA),
         'nam_hien_tai': NAM_HIEN_TAI,
         'model_loaded': MODEL_LOADED,
     }
@@ -291,6 +333,8 @@ def compare_api(request):
                 return JsonResponse({'error': f'{prefix} Năm sản xuất không hợp lệ cho {hang} {ten} ({nam_bat_dau}-{NAM_HIEN_TAI})'}, status=400)
             if km < 0 or km > 1000000:
                 return JsonResponse({'error': f'{prefix} Số km không hợp lệ'}, status=400)
+
+            nl, hs = normalize_car_specs(hang, ten, nl, hs)
 
             gia, goc, tin_cay = do_predict(hang, ten, nam, km, nl, hs, tt, chu, xx, mau)
             results.append({
