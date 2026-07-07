@@ -3,7 +3,11 @@ import joblib
 import numpy as np
 import pandas as pd
 from datetime import datetime
-from django.shortcuts import render
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.shortcuts import redirect, render
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.db.models import Count, Avg, Min, Max
@@ -29,39 +33,71 @@ except:
 MODEL_N_FEATURES = getattr(model, 'n_features_in_', 11) if MODEL_LOADED else 11
 MODEL_HAS_EXTRA_FEATURES = MODEL_N_FEATURES >= 13
 
-HANG_XE_DATA = {
-    "Toyota":        ["Camry","Corolla","Vios","Fortuner","Innova","Yaris","Rush","Hilux"],
-    "Honda":         ["City","Civic","CR-V","HR-V","Accord","Jazz","BR-V"],
-    "Hyundai":       ["Accent","Elantra","Tucson","Santa Fe","i10","Creta","Kona","Grand i10"],
-    "Kia":           ["Morning","Soluto","Cerato","Seltos","Sportage","Carnival","K3"],
-    "Mazda":         ["Mazda2","Mazda3","Mazda6","CX-5","CX-8","CX-3","BT-50"],
-    "Ford":          ["EcoSport","Escape","Explorer","Ranger","Everest","Transit","Focus"],
-    "Mitsubishi":    ["Xpander","Outlander","Pajero Sport","Attrage","Eclipse Cross","Triton"],
-    "VinFast":       ["Fadil","Lux A2.0","Lux SA2.0","VF5","VF6","VF7","VF8"],
-    "Mercedes-Benz": ["C200","C300","E200","E300","GLC 200","GLC 300","A200"],
-    "BMW":           ["320i","330i","520i","530i","X3","X5","118i"],
-}
-
-GIA_GOC = {
-    "Toyota":        {"Camry":900,"Corolla":550,"Vios":450,"Fortuner":1050,"Innova":750,"Yaris":450,"Rush":650,"Hilux":750},
-    "Honda":         {"City":500,"Civic":700,"CR-V":900,"HR-V":650,"Accord":1200,"Jazz":450,"BR-V":550},
-    "Hyundai":       {"Accent":400,"Elantra":550,"Tucson":750,"Santa Fe":1050,"i10":350,"Creta":550,"Kona":600,"Grand i10":320},
-    "Kia":           {"Morning":350,"Soluto":400,"Cerato":550,"Seltos":650,"Sportage":800,"Carnival":1100,"K3":520},
-    "Mazda":         {"Mazda2":500,"Mazda3":650,"Mazda6":850,"CX-5":850,"CX-8":1100,"CX-3":550,"BT-50":650},
-    "Ford":          {"EcoSport":500,"Escape":700,"Explorer":1600,"Ranger":650,"Everest":1100,"Transit":800,"Focus":550},
-    "Mitsubishi":    {"Xpander":600,"Outlander":850,"Pajero Sport":1000,"Attrage":375,"Eclipse Cross":750,"Triton":600},
-    "VinFast":       {"Fadil":299,"Lux A2.0":900,"Lux SA2.0":1100,"VF5":458,"VF6":675,"VF7":850,"VF8":1056},
-    "Mercedes-Benz": {"C200":1500,"C300":1900,"E200":2100,"E300":2500,"GLC 200":1900,"GLC 300":2200,"A200":1400},
-    "BMW":           {"320i":1800,"330i":2100,"520i":2300,"530i":2700,"X3":2150,"X5":3200,"118i":1400},
-}
-
-# Năm bắt đầu hợp lệ cho từng dòng xe -> dùng để dựng selectbox năm SX động
-NAM_SX_DATA = {
-    hang: {ten: NAM_RA_MAT.get(hang, {}).get(ten, 2010) for ten in models_list}
-    for hang, models_list in HANG_XE_DATA.items()
-}
+EV_MODEL_KEYWORDS = [
+    'e-tron', ' ev', 'ev ', 'ioniq', 'mach-e', 'lightning', 'bolt',
+    'lyriq', 'optiq', 'vistiq', 'hummer ev', 'sierra ev', 'prologue',
+    'leaf', 'ariya', 'taycan', 'eqb', 'eqc', 'eqe', 'eqs',
+    'model 3', 'model s', 'model x', 'model y', 'vf ',
+]
 
 
+def is_electric_model(ten_xe):
+    name = f' {ten_xe} '.lower()
+    return any(keyword in name for keyword in EV_MODEL_KEYWORDS)
+
+
+def load_car_options():
+    df = pd.read_csv(os.path.join(BASE_DIR, 'cars_dataset.csv'), encoding='utf-8-sig')
+    try:
+        vietnam_df = pd.read_csv(os.path.join(BASE_DIR, 'car_price_vietnam.csv'), encoding='utf-8-sig')
+        df = pd.concat([df, vietnam_df], ignore_index=True, sort=False)
+    except FileNotFoundError:
+        vietnam_df = None
+
+    df = df.dropna(subset=['hang_xe', 'ten_xe', 'nam_san_xuat', 'gia_goc_trieu_vnd'])
+    df['hang_xe'] = df['hang_xe'].astype(str).str.strip()
+    df['ten_xe'] = df['ten_xe'].astype(str).str.strip()
+    df['nam_san_xuat'] = pd.to_numeric(df['nam_san_xuat'], errors='coerce')
+    df['gia_goc_trieu_vnd'] = pd.to_numeric(df['gia_goc_trieu_vnd'], errors='coerce')
+    df = df.dropna(subset=['nam_san_xuat', 'gia_goc_trieu_vnd'])
+
+    hang_xe_data = {
+        hang: sorted(group['ten_xe'].unique().tolist())
+        for hang, group in df.groupby('hang_xe', sort=True)
+    }
+
+    gia_goc = {
+        hang: {
+            ten: float(round(value, 2))
+            for ten, value in group.groupby('ten_xe')['gia_goc_trieu_vnd'].median().items()
+        }
+        for hang, group in df.groupby('hang_xe', sort=True)
+    }
+
+    car_specs_data = {}
+    for (hang, ten), group in df.groupby(['hang_xe', 'ten_xe'], sort=True):
+        spec = {}
+        for col in ['nhien_lieu', 'hop_so']:
+            values = group[col].dropna().astype(str).str.strip()
+            spec[col] = values.value_counts().index.tolist()
+        if is_electric_model(ten):
+            spec['nhien_lieu'] = ['Điện']
+            if 'Tự động' in spec.get('hop_so', []):
+                spec['hop_so'] = ['Tự động']
+        car_specs_data.setdefault(hang, {})[ten] = spec
+
+    nam_sx_data = {}
+    for (hang, ten), nam_min in df.groupby(['hang_xe', 'ten_xe'])['nam_san_xuat'].min().items():
+        nam_bat_dau = int(NAM_RA_MAT.get(hang, {}).get(ten, nam_min))
+        # Nếu dữ liệu thực tế cho thấy dòng xe chỉ xuất hiện muộn hơn so với năm khởi tạo cũ,
+        # ưu tiên năm dữ liệu để không cho phép chọn các năm quá cũ.
+        nam_bat_dau = max(nam_bat_dau, int(nam_min))
+        nam_sx_data.setdefault(hang, {})[ten] = max(min(nam_bat_dau, NAM_HIEN_TAI), 1990)
+
+    return hang_xe_data, gia_goc, nam_sx_data, car_specs_data
+
+
+HANG_XE_DATA, GIA_GOC, NAM_SX_DATA, CAR_SPECS_DATA = load_car_options()
 def encode(col, val):
     le = encoders[col]
     if val in le.classes_:
@@ -97,16 +133,30 @@ def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
 
     return gia_du_doan, gia_goc, do_tin_cay
 
+
+def normalize_car_specs(hang_xe, ten_xe, nhien_lieu, hop_so):
+    spec = CAR_SPECS_DATA.get(hang_xe, {}).get(ten_xe, {})
+    fuel_options = spec.get('nhien_lieu') or []
+    transmission_options = spec.get('hop_so') or []
+
+    if fuel_options and nhien_lieu not in fuel_options:
+        nhien_lieu = fuel_options[0]
+    if transmission_options and hop_so not in transmission_options:
+        hop_so = transmission_options[0]
+
+    return nhien_lieu, hop_so
+
 # ─── Views ────────────────────────────────────────────────────────────────────
 
 def index(request):
-    lich_su = LichSuDuDoan.objects.all()[:6]
+    lich_su = get_history_queryset(request)[:6]
     tong_du_doan = LichSuDuDoan.objects.count()
     context = {
         'hang_xe_list': list(HANG_XE_DATA.keys()),
         'hang_xe_data': json.dumps(HANG_XE_DATA),
         'gia_goc_data': json.dumps(GIA_GOC),
         'nam_sx_data': json.dumps(NAM_SX_DATA),
+        'car_specs_data': json.dumps(CAR_SPECS_DATA),
         'nam_hien_tai': NAM_HIEN_TAI,
         'model_loaded': MODEL_LOADED,
         'model_metrics': MODEL_METRICS,
@@ -114,6 +164,59 @@ def index(request):
         'tong_du_doan': tong_du_doan,
     }
     return render(request, 'predictor/index.html', context)
+
+
+def get_history_queryset(request):
+    if request.user.is_authenticated:
+        return LichSuDuDoan.objects.filter(user=request.user)
+    return LichSuDuDoan.objects.none()
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('index')
+
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '')
+        next_url = request.POST.get('next') or request.GET.get('next') or 'index'
+
+        user = authenticate(request, username=username, password=password)
+        if user is not None:
+            login(request, user)
+            return redirect(next_url)
+        messages.error(request, 'Tên đăng nhập hoặc mật khẩu không đúng.')
+
+    return render(request, 'predictor/login.html', {'next': request.GET.get('next', '')})
+
+
+def register_view(request):
+    if request.user.is_authenticated:
+        return redirect('index')
+
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        email = request.POST.get('email', '').strip()
+        password = request.POST.get('password', '')
+        password_confirm = request.POST.get('password_confirm', '')
+
+        if not username or not password:
+            messages.error(request, 'Vui lòng nhập tên đăng nhập và mật khẩu.')
+        elif password != password_confirm:
+            messages.error(request, 'Mật khẩu xác nhận không khớp.')
+        elif User.objects.filter(username=username).exists():
+            messages.error(request, 'Tên đăng nhập đã tồn tại.')
+        else:
+            user = User.objects.create_user(username=username, email=email, password=password)
+            login(request, user)
+            return redirect('index')
+
+    return render(request, 'predictor/register.html')
+
+
+def logout_view(request):
+    logout(request)
+    return redirect('index')
 
 
 def predict_view(request):
@@ -146,6 +249,8 @@ def predict_view(request):
         if km_da_di < 0 or km_da_di > 1000000:
             return JsonResponse({'error': 'Số km không hợp lệ'}, status=400)
 
+        nhien_lieu, hop_so = normalize_car_specs(hang_xe, ten_xe, nhien_lieu, hop_so)
+
         gia_du_doan, gia_goc, do_tin_cay = do_predict(
             hang_xe, ten_xe, nam_san_xuat, km_da_di,
             nhien_lieu, hop_so, tinh_trang, so_chu, xuat_xu, mau_xe
@@ -158,6 +263,7 @@ def predict_view(request):
 
         ip = request.META.get('REMOTE_ADDR')
         LichSuDuDoan.objects.create(
+            user=request.user if request.user.is_authenticated else None,
             hang_xe=hang_xe, ten_xe=ten_xe,
             nam_san_xuat=nam_san_xuat, km_da_di=km_da_di,
             nhien_lieu=nhien_lieu, hop_so=hop_so,
@@ -192,6 +298,7 @@ def compare_view(request):
         'hang_xe_data': json.dumps(HANG_XE_DATA),
         'gia_goc_data': json.dumps(GIA_GOC),
         'nam_sx_data': json.dumps(NAM_SX_DATA),
+        'car_specs_data': json.dumps(CAR_SPECS_DATA),
         'nam_hien_tai': NAM_HIEN_TAI,
         'model_loaded': MODEL_LOADED,
     }
@@ -226,6 +333,8 @@ def compare_api(request):
                 return JsonResponse({'error': f'{prefix} Năm sản xuất không hợp lệ cho {hang} {ten} ({nam_bat_dau}-{NAM_HIEN_TAI})'}, status=400)
             if km < 0 or km > 1000000:
                 return JsonResponse({'error': f'{prefix} Số km không hợp lệ'}, status=400)
+
+            nl, hs = normalize_car_specs(hang, ten, nl, hs)
 
             gia, goc, tin_cay = do_predict(hang, ten, nam, km, nl, hs, tt, chu, xx, mau)
             results.append({
@@ -275,8 +384,9 @@ def statistics_view(request):
     return render(request, 'predictor/statistics.html', context)
 
 
+@login_required(login_url='login')
 def history_view(request):
-    lich_su = LichSuDuDoan.objects.all()[:50]
+    lich_su = LichSuDuDoan.objects.filter(user=request.user)[:50]
     return render(request, 'predictor/history.html', {'lich_su': lich_su})
 
 

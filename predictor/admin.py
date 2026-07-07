@@ -4,11 +4,11 @@ from .models import LichSuDuDoan
 
 @admin.register(LichSuDuDoan)
 class LichSuDuDoanAdmin(admin.ModelAdmin):
-    list_display = ['hang_xe', 'ten_xe', 'nam_san_xuat', 'km_hien_thi',
+    list_display = ['user', 'hang_xe', 'ten_xe', 'nam_san_xuat', 'km_hien_thi',
                     'tinh_trang', 'gia_goc_hien_thi', 'gia_du_doan_hien_thi',
                     'do_tin_cay_hien_thi', 'thoi_gian']
-    list_filter  = ['hang_xe', 'nhien_lieu', 'hop_so', 'tinh_trang', 'xuat_xu']
-    search_fields = ['hang_xe', 'ten_xe']
+    list_filter  = ['user', 'hang_xe', 'nhien_lieu', 'hop_so', 'tinh_trang', 'xuat_xu']
+    search_fields = ['user__username', 'hang_xe', 'ten_xe']
     readonly_fields = ['thoi_gian', 'ip_address']
     ordering = ['-thoi_gian']
     list_per_page = 25

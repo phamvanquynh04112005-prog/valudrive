@@ -1,0 +1,49 @@
+{% extends 'predictor/base.html' %}
+{% block title %}Đăng nhập - ValuDrive AI{% endblock %}
+
+{% block extra_css %}
+<style>
+.auth-wrap{min-height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center;padding:48px 24px;background:var(--bg)}
+.auth-card{width:100%;max-width:420px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:28px;box-shadow:var(--shadow)}
+.auth-card h1{font-size:24px;font-weight:800;margin-bottom:8px}
+.auth-sub{font-size:14px;color:var(--muted);margin-bottom:22px;line-height:1.5}
+.auth-form{display:flex;flex-direction:column;gap:14px}
+.auth-actions{display:flex;align-items:center;justify-content:space-between;margin-top:4px;font-size:13px}
+.auth-link{color:var(--primary);font-weight:700}
+.auth-alert{padding:10px 12px;border-radius:8px;background:#fef2f2;color:var(--danger);font-size:13px;font-weight:600;margin-bottom:16px}
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="auth-wrap">
+  <section class="auth-card">
+    <h1>Đăng nhập</h1>
+    <p class="auth-sub">Đăng nhập để lưu và xem lại lịch sử dự đoán giá xe của bạn.</p>
+
+    {% if messages %}
+      {% for message in messages %}
+      <div class="auth-alert">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+
+    <form class="auth-form" method="post">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-group">
+        <label>Tên đăng nhập</label>
+        <input type="text" name="username" autocomplete="username" required>
+      </div>
+      <div class="form-group">
+        <label>Mật khẩu</label>
+        <input type="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn-submit">Đăng nhập</button>
+    </form>
+
+    <div class="auth-actions">
+      <span>Chưa có tài khoản?</span>
+      <a class="auth-link" href="{% url 'register' %}">Đăng ký</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

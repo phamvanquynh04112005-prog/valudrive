@@ -11,7 +11,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def train():
     print("📂 Đang đọc dữ liệu...")
-    df = pd.read_csv(os.path.join(BASE_DIR, 'car_price_vietnam.csv'))
+    df = pd.read_csv(os.path.join(BASE_DIR, 'cars_dataset.csv'))
     print(f"   → {len(df)} dòng, {len(df.columns)} cột")
 
     # ── Mã hóa các cột chữ thành số ──────────────────────────────────
