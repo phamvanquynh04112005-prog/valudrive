@@ -51,7 +51,9 @@
           </div>
           <div class="form-group">
             <label>Năm sản xuất</label>
-            <input type="number" name="nam_san_xuat" id="namSX" placeholder="2020" min="1990" max="{{ nam_hien_tai }}" required>
+            <select name="nam_san_xuat" id="namSX" required disabled>
+              <option value="">-- Chọn dòng xe trước --</option>
+            </select>
             <span class="field-error" id="err_nam"></span>
           </div>
           <div class="form-group">
@@ -298,17 +300,40 @@
 <script>
 const HANG_DATA = JSON.parse('{{ hang_xe_data|default:"{}"|escapejs }}');
 const GIA_GOC  = JSON.parse('{{ gia_goc_data|default:"{}"|escapejs }}');
+const NAM_SX_DATA = JSON.parse('{{ nam_sx_data|default:"{}"|escapejs }}');
 const NAM_HIEN_TAI = Number('{{ nam_hien_tai|default:"0" }}');
 
 // Dropdown động
 document.getElementById('hangXe').addEventListener('change', function() {
   const hang = this.value;
   const sel = document.getElementById('tenXe');
+  const namSel = document.getElementById('namSX');
   sel.innerHTML = '<option value="">-- Chọn dòng --</option>';
+  namSel.innerHTML = '<option value="">-- Chọn dòng xe trước --</option>';
+  namSel.disabled = true;
   if (hang && HANG_DATA[hang]) {
     HANG_DATA[hang].forEach(m => {
       sel.innerHTML += `<option value="${m}">${m}</option>`;
     });
+  }
+});
+
+// Dòng xe -> Năm SX
+document.getElementById('tenXe').addEventListener('change', function() {
+  const hang = document.getElementById('hangXe').value;
+  const ten = this.value;
+  const namSel = document.getElementById('namSX');
+
+  if (hang && ten && NAM_SX_DATA[hang] && NAM_SX_DATA[hang][ten] !== undefined) {
+    const namBatDau = NAM_SX_DATA[hang][ten];
+    namSel.disabled = false;
+    namSel.innerHTML = '<option value="">-- Chọn năm --</option>';
+    for (let nam = NAM_HIEN_TAI; nam >= namBatDau; nam--) {
+      namSel.innerHTML += `<option value="${nam}">${nam}</option>`;
+    }
+  } else {
+    namSel.disabled = true;
+    namSel.innerHTML = '<option value="">-- Chọn dòng xe trước --</option>';
   }
 });
 
@@ -359,7 +384,14 @@ function validateForm() {
   if (!hang.value) { hang.classList.add('error'); err('err_hang', 'Vui lòng chọn hãng xe'); }
   if (!ten.value)  { ten.classList.add('error');  err('err_ten', 'Vui lòng chọn dòng xe'); }
   const namV = parseInt(nam.value);
-  if (!nam.value || namV < 1990 || namV > NAM_HIEN_TAI) { nam.classList.add('error'); err('err_nam', `Năm từ 1990 đến ${NAM_HIEN_TAI}`); }
+  const namBatDau = hang.value && ten.value && NAM_SX_DATA[hang.value] ? NAM_SX_DATA[hang.value][ten.value] : null;
+  if (!nam.value) {
+    nam.classList.add('error');
+    err('err_nam', 'Vui lòng chọn năm sản xuất');
+  } else if (namBatDau !== null && namBatDau !== undefined && (namV < namBatDau || namV > NAM_HIEN_TAI)) {
+    nam.classList.add('error');
+    err('err_nam', `Năm từ ${namBatDau} đến ${NAM_HIEN_TAI}`);
+  }
   const kmV = parseInt(km.value);
   if (!km.value || kmV < 0 || kmV > 1000000) { km.classList.add('error'); err('err_km', 'Km từ 0 đến 1,000,000'); }
   return ok;
