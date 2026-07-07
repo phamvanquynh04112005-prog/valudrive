@@ -15,6 +15,34 @@
     </p>
   </div>
 
+  <!-- Founders -->
+  <div style="background:#fff;border-radius:16px;padding:32px;border:1px solid var(--border);margin-bottom:28px;box-shadow:var(--shadow)">
+    <h2 style="font-size:18px;font-weight:700;margin-bottom:10px"><i class="fa-solid fa-users" style="color:var(--primary);margin-right:8px"></i>Đồng sáng lập</h2>
+    <p style="font-size:14px;color:var(--muted);line-height:1.7;margin-bottom:20px">
+      ValuDrive AI được phát triển bởi nhóm sinh viên UPT - Đại học Phan Thiết.
+    </p>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+      <div style="padding:18px;background:#f8fafc;border:1px solid var(--border);border-radius:12px;text-align:center">
+        <div style="width:44px;height:44px;background:#eff6ff;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--primary);margin:0 auto 10px"><i class="fa-solid fa-user-graduate"></i></div>
+        <div style="font-size:15px;font-weight:700">Nguyễn Duy Khang</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">Sinh viên UPT</div>
+      </div>
+      <div style="padding:18px;background:#f8fafc;border:1px solid var(--border);border-radius:12px;text-align:center">
+        <div style="width:44px;height:44px;background:#f0fdf4;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--success);margin:0 auto 10px"><i class="fa-solid fa-user-graduate"></i></div>
+        <div style="font-size:15px;font-weight:700">Huỳnh Hoài Mong</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">Sinh viên UPT</div>
+      </div>
+      <div style="padding:18px;background:#f8fafc;border:1px solid var(--border);border-radius:12px;text-align:center">
+        <div style="width:44px;height:44px;background:#fffbeb;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--warning);margin:0 auto 10px"><i class="fa-solid fa-user-graduate"></i></div>
+        <div style="font-size:15px;font-weight:700">Phạm Văn Quỳnh</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">Sinh viên UPT</div>
+      </div>
+    </div>
+    <div style="margin-top:18px;padding:14px;background:#eff6ff;border-radius:10px;color:var(--primary);font-size:13px;font-weight:600;text-align:center">
+      UPT - Đại học Phan Thiết
+    </div>
+  </div>
+
   <!-- Model metrics -->
   <div style="background:#fff;border-radius:16px;padding:32px;border:1px solid var(--border);margin-bottom:28px;box-shadow:var(--shadow)">
     <h2 style="font-size:18px;font-weight:700;margin-bottom:20px"><i class="fa-solid fa-brain" style="color:var(--primary);margin-right:8px"></i>Thông số mô hình AI</h2>
@@ -66,13 +94,14 @@
   <div style="background:#fff;border-radius:16px;padding:32px;border:1px solid var(--border);box-shadow:var(--shadow)">
     <h2 style="font-size:18px;font-weight:700;margin-bottom:20px"><i class="fa-solid fa-list-check" style="color:var(--primary);margin-right:8px"></i>Tính năng</h2>
     <div style="display:grid;gap:12px">
-      {% for feat in features %}{% endfor %}
-      {% for item in "Dự đoán giá xe cũ thị trường Việt Nam|So sánh 2 xe cùng lúc|Hiển thị độ tin cậy AI rõ ràng|Lịch sử dự đoán đầy đủ|Thống kê tổng hợp|Form validation chi tiết|Admin panel tùy chỉnh|Dataset 5,000 mẫu huấn luyện"|split:"|" %}
-      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7">
-        <i class="fa-solid fa-check-circle" style="color:var(--success)"></i>
-        <span style="font-size:14px;font-weight:500">{{ item }}</span>
-      </div>
-      {% endfor %}
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">Dự đoán giá xe cũ thị trường Việt Nam</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">So sánh 2 xe cùng lúc</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">Hiển thị độ tin cậy AI rõ ràng</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">Lịch sử dự đoán theo từng tài khoản</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">Thống kê tổng hợp</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">Tự động chọn nhiên liệu và hộp số phù hợp với dòng xe</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">Admin panel tùy chỉnh</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><span style="font-size:14px;font-weight:500">Dataset 5,000 mẫu huấn luyện</span></div>
     </div>
   </div>
 
