@@ -11,7 +11,8 @@ urlpatterns = [
     path('compare-api/',  views.compare_api,   name='compare_api'),
     path('statistics/',   views.statistics_view, name='statistics'),
     path('history/',      views.history_view,  name='history'),
-    path('about/',        views.about_view,    name='about'),
+    path('model-visualization/', views.model_visualization_view, name='model_visualization'),
+    path('model-visualization/data/', views.model_visualization_data, name='model_visualization_data'),
     path('get-models/',   views.get_models,    name='get_models'),
     path('get-nam-sx/',   views.get_nam_sx,    name='get_nam_sx'),
 ]

@@ -1,1 +1,15 @@
-{"mae": 22.64, "r2": 0.9703, "mape": 7.37, "n_samples": 5000}
+{
+  "r2": 99.65,
+  "mae": 24.85,
+  "mape": 7.81,
+  "n_samples": 17096,
+  "n_train": 13676,
+  "n_validation": 1710,
+  "n_test": 1710,
+  "model": "CNN1D + LSTM",
+  "prediction_target": "gia_ban / gia_goc",
+  "timeline_steps": 6,
+  "feature_count": 14,
+  "epochs_trained": 74,
+  "trained_at": "2026-07-31T09:40:19"
+}

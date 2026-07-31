@@ -242,7 +242,9 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
     <a href="/compare/" class="nav-link {% block nav_compare %}{% endblock %}">So sánh xe</a>
     <a href="/statistics/" class="nav-link {% block nav_stats %}{% endblock %}">Thống kê</a>
     <a href="/history/" class="nav-link {% block nav_history %}{% endblock %}">Lịch sử</a>
-    <a href="/about/" class="nav-link {% block nav_about %}{% endblock %}">Về chúng tôi</a>
+    {% if request.user.is_staff %}
+    <a href="{% url 'model_visualization' %}" class="nav-link {% block nav_model %}{% endblock %}"><i class="fa-solid fa-cubes-stacked" style="margin-right:5px"></i>Mô hình AI</a>
+    {% endif %}
   </div>
   <a href="/compare/" class="nav-cta">So sánh xe <i class="fa-solid fa-arrow-right" style="font-size:11px;margin-left:4px"></i></a>
   {% if request.user.is_authenticated %}
@@ -280,7 +282,6 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
       <div style="font-size:12px">© 2024 ValuDrive AI. Professional Grade Automotive Valuation.</div>
     </div>
     <div class="footer-links">
-      <a href="/about/">Về chúng tôi</a>
       <a href="/statistics/">Thống kê</a>
       <a href="/history/">Lịch sử</a>
     </div>
