@@ -9,14 +9,14 @@
     <div>
       <div class="hero-tag">Công nghệ AI hàng đầu</div>
       <h1>Biết Chính Xác<br>Giá Trị Xe Của Bạn</h1>
-      <p class="hero-sub">Sử dụng trí tuệ nhân tạo để dự đoán giá xe cũ chính xác nhất thị trường Việt Nam. Phân tích hàng nghìn điểm dữ liệu thời gian thực.</p>
+      <p class="hero-sub">Sử dụng trí tuệ nhân tạo để dự đoán giá xe cũ chính xác. Phân tích hàng nghìn điểm dữ liệu thời gian thực.</p>
       <div class="hero-stats">
         <div class="hero-stat">
-          <div class="num">{{ model_metrics.r2|floatformat:0 }}%</div>
-          <div class="lbl"><i class="fa-solid fa-check-circle"></i> Độ chính xác</div>
+          <div class="num">{{ model_metrics.r2|floatformat:1 }}%</div>
+          <div class="lbl"><i class="fa-solid fa-chart-line"></i> Hệ số R²</div>
         </div>
         <div class="hero-stat">
-          <div class="num">5,000+</div>
+          <div class="num">{{ model_metrics.n_samples }}</div>
           <div class="lbl"><i class="fa-solid fa-database"></i> Dữ liệu huấn luyện</div>
         </div>
         <div class="hero-stat">
@@ -169,7 +169,7 @@
   <div class="section-header">
     <div class="section-tag">Dữ liệu thực tế</div>
     <h2 class="section-title">Xu hướng thị trường</h2>
-    <p class="section-sub">Giá xe phổ biến tại thị trường Việt Nam năm 2024</p>
+    <p class="section-sub">Giá xe phổ biến năm 2024</p>
   </div>
   <div class="market-grid" style="max-width:1200px;margin:0 auto">
     <div class="market-card">

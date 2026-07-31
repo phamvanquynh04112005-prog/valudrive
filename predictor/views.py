@@ -1,11 +1,17 @@
-import os, json
+import os
+
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+
+import json
 import joblib
 import numpy as np
 import pandas as pd
+import tensorflow as tf
+from tensorflow import keras
 from datetime import datetime
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
 from django.shortcuts import redirect, render
 from django.http import JsonResponse
@@ -13,24 +19,56 @@ from django.views.decorators.http import require_POST
 from django.db.models import Count, Avg, Min, Max
 from .models import LichSuDuDoan
 from .nam_ra_mat import NAM_RA_MAT, get_nam_options
+from .neural_features import build_lifecycle_sequences, scale_lifecycle_sequences
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NAM_HIEN_TAI = datetime.now().year
 
 try:
-    model    = joblib.load(os.path.join(BASE_DIR, 'car_model.pkl'))
+    model = keras.models.load_model(
+        os.path.join(BASE_DIR, 'car_cnn_lstm.keras'),
+        compile=False,
+    )
     encoders = joblib.load(os.path.join(BASE_DIR, 'encoders.pkl'))
+    neural_preprocessor = joblib.load(
+        os.path.join(BASE_DIR, 'neural_preprocessor.pkl')
+    )
+    feature_scaler = neural_preprocessor['feature_scaler']
+    target_scaler = neural_preprocessor['target_scaler']
     MODEL_LOADED = True
-    with open(os.path.join(BASE_DIR, 'model_metrics.json')) as f:
+    with open(os.path.join(BASE_DIR, 'model_metrics.json'), encoding='utf-8') as f:
         MODEL_METRICS = json.load(f)
-except:
+    cnn_activation_model = keras.Model(
+        inputs=model.input,
+        outputs=[
+            model.get_layer('cnn_conv_1').output,
+            model.get_layer('cnn_conv_2').output,
+        ],
+    )
+    source_lstm_layer = model.get_layer('lstm_depreciation_history')
+    lstm_probe_config = source_lstm_layer.get_config()
+    lstm_probe_config['return_sequences'] = True
+    lstm_probe_config['name'] = 'lstm_visualization_probe'
+    lstm_sequence_probe = keras.layers.LSTM.from_config(lstm_probe_config)
+    lstm_sequence_probe(
+        tf.zeros(
+            (
+                1,
+                neural_preprocessor['timeline_steps'],
+                neural_preprocessor['sequence_feature_count'],
+            )
+        )
+    )
+    lstm_sequence_probe.set_weights(source_lstm_layer.get_weights())
+except (FileNotFoundError, OSError, ValueError, KeyError):
     MODEL_LOADED = False
     MODEL_METRICS = {'r2': 0, 'mae': 0, 'mape': 0, 'n_samples': 0}
+    cnn_activation_model = None
+    lstm_sequence_probe = None
 
-# Model mới (v2) có thêm 2 feature: tuoi_xe, km_per_year.
-# Kiểm tra xem model hiện tại có cần 2 feature này không, để tương thích
-# với cả model cũ (11 features) và model mới (13 features).
-MODEL_N_FEATURES = getattr(model, 'n_features_in_', 11) if MODEL_LOADED else 11
+MODEL_N_FEATURES = (
+    neural_preprocessor.get('base_feature_count', 13) if MODEL_LOADED else 13
+)
 MODEL_HAS_EXTRA_FEATURES = MODEL_N_FEATURES >= 13
 
 EV_MODEL_KEYWORDS = [
@@ -122,16 +160,42 @@ def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
         km_per_year = km_da_di / (tuoi_xe + 1)
         base_features += [tuoi_xe, km_per_year]
 
-    features = np.array([base_features])
-    gia_du_doan = round(float(model.predict(features)[0]), 2)
+    lifecycle = build_lifecycle_sequences(np.array([base_features]))
+    features = scale_lifecycle_sequences(lifecycle, feature_scaler)
 
-    # Độ tin cậy: dùng std của cây trong forest
-    tree_preds = np.array([t.predict(features)[0] for t in model.estimators_])
-    std = np.std(tree_preds)
-    cv = std / (gia_du_doan + 1e-6)
-    do_tin_cay = round(max(0, min(100, (1 - cv * 2) * 100)), 1)
+    predicted_scaled = model(features, training=False).numpy()
+    depreciation_ratio = float(
+        target_scaler.inverse_transform(predicted_scaled)[0, 0]
+    )
+    depreciation_ratio = float(np.clip(depreciation_ratio, 0.05, 1.2))
+    gia_du_doan = round(depreciation_ratio * gia_goc, 2)
+
+    # Monte Carlo Dropout estimates model uncertainty from repeated forward passes.
+    mc_features = np.repeat(features, 20, axis=0)
+    mc_scaled = model(mc_features, training=True).numpy()
+    mc_ratios = target_scaler.inverse_transform(mc_scaled).ravel()
+    mc_prices = np.clip(mc_ratios, 0.05, 1.2) * gia_goc
+    model_std = float(np.std(mc_prices))
+    test_mae = float(MODEL_METRICS.get('mae', 0))
+    uncertainty = np.sqrt(model_std ** 2 + test_mae ** 2)
+    relative_uncertainty = uncertainty / (gia_du_doan + 1e-6)
+    do_tin_cay = float(
+        round(max(0, min(99, (1 - relative_uncertainty) * 100)), 1)
+    )
 
     return gia_du_doan, gia_goc, do_tin_cay
+
+
+def is_admin_user(user):
+    return user.is_authenticated and user.is_staff
+
+
+def normalize_activation_matrix(matrix, unit_count=16):
+    matrix = np.asarray(matrix, dtype=np.float32)
+    scores = np.mean(np.abs(matrix), axis=0)
+    selected = np.argsort(scores)[-unit_count:]
+    selected = selected[np.argsort(scores[selected])[::-1]]
+    return matrix[:, selected], selected
 
 
 def normalize_car_specs(hang_xe, ten_xe, nhien_lieu, hop_so):
@@ -390,8 +454,167 @@ def history_view(request):
     return render(request, 'predictor/history.html', {'lich_su': lich_su})
 
 
-def about_view(request):
-    return render(request, 'predictor/about.html', {'model_metrics': MODEL_METRICS})
+@user_passes_test(is_admin_user, login_url='login')
+def model_visualization_view(request):
+    default_brand = (
+        'Toyota' if 'Toyota' in HANG_XE_DATA else next(iter(HANG_XE_DATA), '')
+    )
+    default_model = (
+        HANG_XE_DATA.get(default_brand, [''])[0] if default_brand else ''
+    )
+    context = {
+        'hang_xe_list': list(HANG_XE_DATA.keys()),
+        'hang_xe_data': HANG_XE_DATA,
+        'nam_sx_data': NAM_SX_DATA,
+        'car_specs_data': CAR_SPECS_DATA,
+        'tinh_trang_list': encoders['tinh_trang'].classes_.tolist(),
+        'xuat_xu_list': encoders['xuat_xu'].classes_.tolist(),
+        'mau_xe_list': encoders['mau_xe'].classes_.tolist(),
+        'default_brand': default_brand,
+        'default_model': default_model,
+        'nam_hien_tai': NAM_HIEN_TAI,
+        'model_metrics': MODEL_METRICS,
+    }
+    return render(request, 'predictor/model_visualization.html', context)
+
+
+@user_passes_test(is_admin_user, login_url='login')
+def model_visualization_data(request):
+    if not MODEL_LOADED:
+        return JsonResponse({'error': 'Model chưa sẵn sàng'}, status=503)
+
+    try:
+        hang_xe = request.GET.get('hang_xe', '').strip()
+        ten_xe = request.GET.get('ten_xe', '').strip()
+        nam_san_xuat = int(request.GET.get('nam_san_xuat', NAM_HIEN_TAI))
+        km_da_di = int(request.GET.get('km_da_di', 50_000))
+        nhien_lieu = request.GET.get('nhien_lieu', '').strip()
+        hop_so = request.GET.get('hop_so', '').strip()
+        tinh_trang = request.GET.get('tinh_trang', '').strip()
+        so_chu = int(request.GET.get('so_chu_so_huu', 1))
+        xuat_xu = request.GET.get('xuat_xu', '').strip()
+        mau_xe = request.GET.get('mau_xe', '').strip()
+
+        if ten_xe not in HANG_XE_DATA.get(hang_xe, []):
+            return JsonResponse({'error': 'Hãng xe hoặc dòng xe không hợp lệ'}, status=400)
+
+        nam_bat_dau = NAM_SX_DATA.get(hang_xe, {}).get(ten_xe, 1990)
+        if nam_san_xuat < nam_bat_dau or nam_san_xuat > NAM_HIEN_TAI:
+            return JsonResponse(
+                {'error': f'Năm sản xuất phải từ {nam_bat_dau} đến {NAM_HIEN_TAI}'},
+                status=400,
+            )
+        if km_da_di < 0 or km_da_di > 1_000_000:
+            return JsonResponse({'error': 'Số km không hợp lệ'}, status=400)
+        if so_chu < 1 or so_chu > 10:
+            return JsonResponse({'error': 'Số chủ sở hữu không hợp lệ'}, status=400)
+
+        nhien_lieu, hop_so = normalize_car_specs(
+            hang_xe, ten_xe, nhien_lieu, hop_so
+        )
+        for column, value in (
+            ('tinh_trang', tinh_trang),
+            ('xuat_xu', xuat_xu),
+            ('mau_xe', mau_xe),
+        ):
+            if value not in encoders[column].classes_:
+                return JsonResponse(
+                    {'error': f'Giá trị {column} không hợp lệ'},
+                    status=400,
+                )
+
+        gia_du_doan, gia_goc, do_tin_cay = do_predict(
+            hang_xe,
+            ten_xe,
+            nam_san_xuat,
+            km_da_di,
+            nhien_lieu,
+            hop_so,
+            tinh_trang,
+            so_chu,
+            xuat_xu,
+            mau_xe,
+        )
+
+        tuoi_xe = max(NAM_HIEN_TAI - nam_san_xuat, 0)
+        base_features = np.array(
+            [[
+                encode('hang_xe', hang_xe),
+                encode('ten_xe', ten_xe),
+                nam_san_xuat,
+                km_da_di,
+                encode('nhien_lieu', nhien_lieu),
+                encode('hop_so', hop_so),
+                encode('tinh_trang', tinh_trang),
+                so_chu,
+                encode('xuat_xu', xuat_xu),
+                encode('mau_xe', mau_xe),
+                gia_goc,
+                tuoi_xe,
+                km_da_di / (tuoi_xe + 1),
+            ]],
+            dtype=np.float32,
+        )
+        lifecycle = build_lifecycle_sequences(base_features)
+        scaled_lifecycle = scale_lifecycle_sequences(
+            lifecycle, feature_scaler
+        )
+
+        _, cnn_output = cnn_activation_model(
+            scaled_lifecycle, training=False
+        )
+        lstm_output = lstm_sequence_probe(
+            scaled_lifecycle, training=False
+        )
+        cnn_matrix, cnn_filters = normalize_activation_matrix(
+            cnn_output.numpy()[0]
+        )
+        lstm_matrix, lstm_units = normalize_activation_matrix(
+            lstm_output.numpy()[0]
+        )
+
+        timeline = []
+        for index, state in enumerate(lifecycle[0]):
+            timeline.append({
+                'step': index + 1,
+                'progress': round(float(state[13]) * 100, 1),
+                'age': round(float(state[11]), 1),
+                'mileage': round(float(state[3])),
+                'owners': round(float(state[7]), 1),
+                'km_per_year': round(float(state[12])),
+            })
+
+        return JsonResponse({
+            'vehicle': {
+                'brand': hang_xe,
+                'model': ten_xe,
+                'year': nam_san_xuat,
+                'mileage': km_da_di,
+                'fuel': nhien_lieu,
+                'transmission': hop_so,
+            },
+            'prediction': {
+                'price': gia_du_doan,
+                'original_price': gia_goc,
+                'depreciation_ratio': round(gia_du_doan / gia_goc * 100, 1),
+                'confidence': do_tin_cay,
+            },
+            'timeline': timeline,
+            'cnn': {
+                'matrix': np.round(cnn_matrix, 5).tolist(),
+                'filters': [int(value) for value in cnn_filters],
+            },
+            'lstm': {
+                'matrix': np.round(lstm_matrix, 5).tolist(),
+                'units': [int(value) for value in lstm_units],
+            },
+            'metrics': MODEL_METRICS,
+        })
+    except (TypeError, ValueError) as error:
+        return JsonResponse(
+            {'error': f'Dữ liệu không hợp lệ: {error}'},
+            status=400,
+        )
 
 
 def get_models(request):

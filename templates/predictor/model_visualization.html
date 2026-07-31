@@ -1,0 +1,186 @@
+{% extends 'predictor/base.html' %}
+{% load static %}
+
+{% block title %}Phòng mô hình AI - ValuDrive{% endblock %}
+{% block nav_model %}active{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'predictor/model_visualization.css' %}">
+{% endblock %}
+
+{% block content %}
+{{ hang_xe_data|json_script:"hang-xe-data" }}
+{{ nam_sx_data|json_script:"nam-sx-data" }}
+{{ car_specs_data|json_script:"car-specs-data" }}
+
+<main
+  class="model-lab"
+  id="modelLab"
+  data-endpoint="{% url 'model_visualization_data' %}"
+  data-current-year="{{ nam_hien_tai }}"
+>
+  <aside class="lab-controls">
+    <div class="lab-title">
+      <span class="lab-title-icon"><i class="fa-solid fa-microchip"></i></span>
+      <div>
+        <h1>Phòng mô hình AI</h1>
+        <p>CNN 1D + LSTM</p>
+      </div>
+    </div>
+
+    <div class="control-section">
+      <label for="labBrand">Hãng xe</label>
+      <select id="labBrand">
+        {% for hang in hang_xe_list %}
+        <option value="{{ hang }}" {% if hang == default_brand %}selected{% endif %}>{{ hang }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="labModel">Dòng xe</label>
+      <select id="labModel"></select>
+    </div>
+
+    <div class="control-section">
+      <div class="range-heading">
+        <label for="labYear">Năm sản xuất</label>
+        <output id="labYearValue">{{ nam_hien_tai }}</output>
+      </div>
+      <input id="labYear" type="range" min="1990" max="{{ nam_hien_tai }}" value="{{ nam_hien_tai }}">
+
+      <div class="range-heading">
+        <label for="labMileage">Số km đã đi</label>
+        <output id="labMileageValue">50.000 km</output>
+      </div>
+      <input id="labMileage" type="range" min="0" max="500000" step="1000" value="50000">
+    </div>
+
+    <div class="control-grid">
+      <div>
+        <label for="labFuel">Nhiên liệu</label>
+        <select id="labFuel"></select>
+      </div>
+      <div>
+        <label for="labTransmission">Hộp số</label>
+        <select id="labTransmission"></select>
+      </div>
+      <div>
+        <label for="labCondition">Tình trạng</label>
+        <select id="labCondition">
+          {% for value in tinh_trang_list %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="labOwners">Số chủ</label>
+        <input id="labOwners" type="number" min="1" max="10" value="1">
+      </div>
+      <div>
+        <label for="labOrigin">Xuất xứ</label>
+        <select id="labOrigin">
+          {% for value in xuat_xu_list %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="labColor">Màu xe</label>
+        <select id="labColor">
+          {% for value in mau_xe_list %}<option value="{{ value }}">{{ value }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <button type="button" class="run-model-button" id="runModelButton">
+      <i class="fa-solid fa-play"></i>
+      <span>Chạy mô phỏng</span>
+    </button>
+
+    <dl class="model-facts">
+      <div><dt>Tham số</dt><dd>26.529</dd></div>
+      <div><dt>R² test</dt><dd>{{ model_metrics.r2|floatformat:2 }}%</dd></div>
+      <div><dt>MAPE</dt><dd>{{ model_metrics.mape|floatformat:2 }}%</dd></div>
+      <div><dt>Chuỗi</dt><dd>{{ model_metrics.timeline_steps }} bước</dd></div>
+    </dl>
+  </aside>
+
+  <section class="lab-workspace">
+    <header class="workspace-toolbar">
+      <div>
+        <span class="workspace-eyebrow">Activation monitor</span>
+        <h2 id="workspaceVehicle">Đang nạp mô hình...</h2>
+      </div>
+      <div class="toolbar-actions">
+        <div class="playback-controls" role="group" aria-label="Điều khiển animation">
+          <button type="button" id="restartAnimation" title="Chạy lại từ bước đầu">
+            <i class="fa-solid fa-rotate-left"></i>
+          </button>
+          <button type="button" id="toggleAnimation" title="Tạm dừng animation">
+            <i class="fa-solid fa-pause"></i>
+          </button>
+          <select id="animationSpeed" aria-label="Tốc độ animation" title="Tốc độ animation">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <div class="prediction-bar">
+      <div>
+        <span>Giá dự đoán</span>
+        <strong id="predictionPrice">--</strong>
+      </div>
+      <div>
+        <span>Giá trị còn lại</span>
+        <strong id="predictionRatio">--</strong>
+      </div>
+      <div>
+        <span>Độ tin cậy</span>
+        <strong id="predictionConfidence">--</strong>
+      </div>
+      <div class="flow-status">
+        <span class="status-dot" id="statusDot"></span>
+        <div>
+          <span id="currentStageCaption">Bước 1/6</span>
+          <strong id="flowStatus">Sẵn sàng</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="visualization-shell">
+      <section class="visualization-view" id="view2d" aria-label="Activation 2D">
+        <div class="heatmap-section">
+          <div class="visualization-heading">
+            <div>
+              <span class="branch-tag cnn-tag">CNN 1D</span>
+              <h3>Bản đồ bộ lọc tích chập</h3>
+            </div>
+            <span>16 filters nổi bật × 6 giai đoạn</span>
+          </div>
+          <canvas id="cnnCanvas"></canvas>
+        </div>
+        <div class="heatmap-section">
+          <div class="visualization-heading">
+            <div>
+              <span class="branch-tag lstm-tag">LSTM</span>
+              <h3>Trạng thái bộ nhớ tuần tự</h3>
+            </div>
+            <span>16 memory units nổi bật × 6 giai đoạn</span>
+          </div>
+          <canvas id="lstmCanvas"></canvas>
+        </div>
+
+      </section>
+
+      <div class="visualization-loading" id="visualizationLoading">
+        <span class="model-loader"></span>
+        <strong>Đang lan truyền dữ liệu qua mạng...</strong>
+      </div>
+    </div>
+
+    <footer class="timeline-strip" id="timelineStrip"></footer>
+  </section>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'predictor/model_visualization.js' %}"></script>
+{% endblock %}
