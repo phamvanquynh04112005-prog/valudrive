@@ -2,10 +2,12 @@ import os
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
+import csv
 import json
+import math
+import statistics
 import joblib
 import numpy as np
-import pandas as pd
 import tensorflow as tf
 from tensorflow import keras
 from datetime import datetime
@@ -85,50 +87,70 @@ def is_electric_model(ten_xe):
 
 
 def load_car_options():
-    df = pd.read_csv(os.path.join(BASE_DIR, 'cars_dataset.csv'), encoding='utf-8-sig')
-    try:
-        vietnam_df = pd.read_csv(os.path.join(BASE_DIR, 'car_price_vietnam.csv'), encoding='utf-8-sig')
-        df = pd.concat([df, vietnam_df], ignore_index=True, sort=False)
-    except FileNotFoundError:
-        vietnam_df = None
+    groups = {}
+    dataset_paths = [
+        os.path.join(BASE_DIR, 'cars_dataset.csv'),
+        os.path.join(BASE_DIR, 'car_price_vietnam.csv'),
+    ]
 
-    df = df.dropna(subset=['hang_xe', 'ten_xe', 'nam_san_xuat', 'gia_goc_trieu_vnd'])
-    df['hang_xe'] = df['hang_xe'].astype(str).str.strip()
-    df['ten_xe'] = df['ten_xe'].astype(str).str.strip()
-    df['nam_san_xuat'] = pd.to_numeric(df['nam_san_xuat'], errors='coerce')
-    df['gia_goc_trieu_vnd'] = pd.to_numeric(df['gia_goc_trieu_vnd'], errors='coerce')
-    df = df.dropna(subset=['nam_san_xuat', 'gia_goc_trieu_vnd'])
+    for dataset_path in dataset_paths:
+        if not os.path.exists(dataset_path):
+            continue
+        with open(dataset_path, newline='', encoding='utf-8-sig') as csv_file:
+            for row in csv.DictReader(csv_file):
+                hang = (row.get('hang_xe') or '').strip()
+                ten = (row.get('ten_xe') or '').strip()
+                try:
+                    nam = float(row.get('nam_san_xuat', ''))
+                    gia = float(row.get('gia_goc_trieu_vnd', ''))
+                except (TypeError, ValueError):
+                    continue
+                if not hang or not ten or not math.isfinite(nam) or not math.isfinite(gia):
+                    continue
 
-    hang_xe_data = {
-        hang: sorted(group['ten_xe'].unique().tolist())
-        for hang, group in df.groupby('hang_xe', sort=True)
-    }
+                group = groups.setdefault(
+                    (hang, ten),
+                    {
+                        'years': [],
+                        'prices': [],
+                        'nhien_lieu': {},
+                        'hop_so': {},
+                    },
+                )
+                group['years'].append(nam)
+                group['prices'].append(gia)
+                for column in ('nhien_lieu', 'hop_so'):
+                    value = (row.get(column) or '').strip()
+                    if value:
+                        group[column][value] = group[column].get(value, 0) + 1
 
-    gia_goc = {
-        hang: {
-            ten: float(round(value, 2))
-            for ten, value in group.groupby('ten_xe')['gia_goc_trieu_vnd'].median().items()
-        }
-        for hang, group in df.groupby('hang_xe', sort=True)
-    }
-
+    hang_xe_data = {}
+    gia_goc = {}
     car_specs_data = {}
-    for (hang, ten), group in df.groupby(['hang_xe', 'ten_xe'], sort=True):
-        spec = {}
-        for col in ['nhien_lieu', 'hop_so']:
-            values = group[col].dropna().astype(str).str.strip()
-            spec[col] = values.value_counts().index.tolist()
+    nam_sx_data = {}
+
+    for (hang, ten), group in sorted(groups.items()):
+        hang_xe_data.setdefault(hang, []).append(ten)
+        gia_goc.setdefault(hang, {})[ten] = float(
+            round(statistics.median(group['prices']), 2)
+        )
+
+        spec = {
+            column: sorted(
+                group[column],
+                key=lambda value: -group[column][value],
+            )
+            for column in ('nhien_lieu', 'hop_so')
+        }
         if is_electric_model(ten):
             spec['nhien_lieu'] = ['Điện']
-            if 'Tự động' in spec.get('hop_so', []):
+            if 'Tự động' in spec['hop_so']:
                 spec['hop_so'] = ['Tự động']
         car_specs_data.setdefault(hang, {})[ten] = spec
 
-    nam_sx_data = {}
-    for (hang, ten), nam_min in df.groupby(['hang_xe', 'ten_xe'])['nam_san_xuat'].min().items():
+        nam_min = min(group['years'])
         nam_bat_dau = int(NAM_RA_MAT.get(hang, {}).get(ten, nam_min))
-        # Nếu dữ liệu thực tế cho thấy dòng xe chỉ xuất hiện muộn hơn so với năm khởi tạo cũ,
-        # ưu tiên năm dữ liệu để không cho phép chọn các năm quá cũ.
+        # Prefer the dataset year when it is newer than the static release map.
         nam_bat_dau = max(nam_bat_dau, int(nam_min))
         nam_sx_data.setdefault(hang, {})[ten] = max(min(nam_bat_dau, NAM_HIEN_TAI), 1990)
 
