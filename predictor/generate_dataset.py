@@ -94,6 +94,7 @@ for _ in range(n):
         "xuat_xu": xuat_xu, "mau_xe": mau_xe,
         "gia_goc_trieu_vnd": gia_goc,
         "gia_ban_trieu_vnd": gia_ban,
+        "nguon_gia": "gia_uoc_luong",
     })
 
 df = pd.DataFrame(records)

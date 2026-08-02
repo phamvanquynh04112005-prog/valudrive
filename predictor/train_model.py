@@ -41,7 +41,7 @@ DATASET_PATH = os.path.join(BASE_DIR, "cars_dataset.csv")
 MODEL_PATH = os.path.join(BASE_DIR, "car_cnn_lstm.keras")
 ENCODERS_PATH = os.path.join(BASE_DIR, "encoders.pkl")
 PREPROCESSOR_PATH = os.path.join(BASE_DIR, "neural_preprocessor.pkl")
-METRICS_PATH = os.path.join(BASE_DIR, "model_metrics.json")
+METRICS_PATH = os.path.join(BASE_DIR, "neural_model_metrics.json")
 
 CURRENT_YEAR = datetime.now().year
 RANDOM_STATE = 42

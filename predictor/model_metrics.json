@@ -1,15 +1,1117 @@
 {
-  "r2": 99.65,
-  "mae": 24.85,
-  "mape": 7.81,
-  "n_samples": 17096,
-  "n_train": 13676,
-  "n_validation": 1710,
-  "n_test": 1710,
-  "model": "CNN1D + LSTM",
+  "model": "Extra Trees Regressor + TargetEncoder",
   "prediction_target": "gia_ban / gia_goc",
+  "evaluation_basis": "temporal",
+  "r2": 98.85,
+  "mae": 46.21,
+  "mape": 6.08,
+  "rmse": 97.37,
+  "n_samples": 16845,
+  "n_train": 13476,
+  "n_validation": 1684,
+  "n_test": 1685,
+  "n_estimators": 150,
+  "min_samples_leaf": 3,
+  "feature_count": 13,
+  "feature_columns": [
+    "hang_xe",
+    "ten_xe",
+    "nhien_lieu",
+    "hop_so",
+    "tinh_trang",
+    "xuat_xu",
+    "mau_xe",
+    "nam_san_xuat",
+    "km_da_di",
+    "so_chu_so_huu",
+    "gia_goc_trieu_vnd",
+    "tuoi_xe",
+    "km_per_year"
+  ],
   "timeline_steps": 6,
-  "feature_count": 14,
-  "epochs_trained": 74,
-  "trained_at": "2026-07-31T09:40:19"
+  "data_audit": {
+    "rows_read": 16845,
+    "invalid_rows_removed": 0,
+    "future_rows_removed": 0,
+    "duplicate_rows_removed": 0,
+    "current_year": 2026,
+    "rows_valid": 16845,
+    "price_source_counts": {
+      "gia_uoc_luong": 16845
+    }
+  },
+  "evaluations": {
+    "random": {
+      "split": "random",
+      "train_samples": 13476,
+      "validation_samples": 1684,
+      "test_samples": 1685,
+      "train_year_min": 1985,
+      "train_year_max": 2026,
+      "test_years": [
+        1998,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2014,
+        2015,
+        2016,
+        2017,
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025,
+        2026
+      ],
+      "unseen_vehicle_groups": 27,
+      "overall": {
+        "samples": 1685,
+        "mae": 8.72,
+        "mape": 2.54,
+        "rmse": 21.98,
+        "r2": 99.89
+      },
+      "by_price_segment": {
+        "duoi_300_trieu": {
+          "samples": 633,
+          "mae": 6.99,
+          "mape": 4.23,
+          "rmse": 15.74,
+          "r2": 95.34
+        },
+        "tu_1500_trieu_tro_len": {
+          "samples": 165,
+          "mae": 14.28,
+          "mape": 0.69,
+          "rmse": 36.82,
+          "r2": 99.65
+        },
+        "tu_300_den_duoi_700_trieu": {
+          "samples": 714,
+          "mae": 7.11,
+          "mape": 1.68,
+          "rmse": 18.26,
+          "r2": 97.27
+        },
+        "tu_700_den_duoi_1500_trieu": {
+          "samples": 173,
+          "mae": 16.34,
+          "mape": 1.62,
+          "rmse": 33.62,
+          "r2": 97.99
+        }
+      },
+      "by_brand": {
+        "Acura": {
+          "samples": 24,
+          "mae": 1.25,
+          "mape": 1.07,
+          "rmse": 2.7,
+          "r2": 99.93
+        },
+        "Audi": {
+          "samples": 30,
+          "mae": 4.43,
+          "mape": 0.92,
+          "rmse": 8.63,
+          "r2": 99.98
+        },
+        "BMW": {
+          "samples": 79,
+          "mae": 31.83,
+          "mape": 3.38,
+          "rmse": 55.87,
+          "r2": 99.66
+        },
+        "Buick": {
+          "samples": 11,
+          "mae": 5.0,
+          "mape": 3.62,
+          "rmse": 6.9,
+          "r2": 99.73
+        },
+        "Cadillac": {
+          "samples": 27,
+          "mae": 0.4,
+          "mape": 0.17,
+          "rmse": 0.76,
+          "r2": 99.99
+        },
+        "Chevrolet": {
+          "samples": 131,
+          "mae": 0.42,
+          "mape": 0.33,
+          "rmse": 1.41,
+          "r2": 99.97
+        },
+        "Chrysler": {
+          "samples": 10,
+          "mae": 3.05,
+          "mape": 1.92,
+          "rmse": 4.29,
+          "r2": 99.86
+        },
+        "Dodge": {
+          "samples": 21,
+          "mae": 4.2,
+          "mape": 2.55,
+          "rmse": 6.31,
+          "r2": 99.63
+        },
+        "Ferrari": {
+          "samples": 1,
+          "mae": 4.49,
+          "mape": 5.23,
+          "rmse": 4.49,
+          "r2": null
+        },
+        "Ford": {
+          "samples": 201,
+          "mae": 6.07,
+          "mape": 2.12,
+          "rmse": 20.58,
+          "r2": 98.9
+        },
+        "GMC": {
+          "samples": 69,
+          "mae": 0.85,
+          "mape": 0.56,
+          "rmse": 1.82,
+          "r2": 99.97
+        },
+        "Genesis": {
+          "samples": 8,
+          "mae": 59.43,
+          "mape": 20.03,
+          "rmse": 73.34,
+          "r2": -47.29
+        },
+        "Honda": {
+          "samples": 112,
+          "mae": 7.57,
+          "mape": 3.54,
+          "rmse": 11.79,
+          "r2": 99.69
+        },
+        "Hummer": {
+          "samples": 2,
+          "mae": 29.18,
+          "mape": 34.71,
+          "rmse": 29.2,
+          "r2": -23676529.77
+        },
+        "Hyundai": {
+          "samples": 98,
+          "mae": 8.63,
+          "mape": 3.82,
+          "rmse": 14.4,
+          "r2": 98.98
+        },
+        "INEOS": {
+          "samples": 2,
+          "mae": 48.59,
+          "mape": 14.05,
+          "rmse": 49.16,
+          "r2": -12849.28
+        },
+        "INFINITI": {
+          "samples": 7,
+          "mae": 2.71,
+          "mape": 2.3,
+          "rmse": 4.47,
+          "r2": 99.89
+        },
+        "Jaguar": {
+          "samples": 2,
+          "mae": 31.35,
+          "mape": 3.74,
+          "rmse": 35.46,
+          "r2": 82.22
+        },
+        "Jeep": {
+          "samples": 67,
+          "mae": 5.63,
+          "mape": 0.63,
+          "rmse": 12.53,
+          "r2": 99.95
+        },
+        "Kia": {
+          "samples": 94,
+          "mae": 14.39,
+          "mape": 4.4,
+          "rmse": 24.86,
+          "r2": 99.85
+        },
+        "Lamborghini": {
+          "samples": 4,
+          "mae": 3.41,
+          "mape": 1.27,
+          "rmse": 5.61,
+          "r2": 99.01
+        },
+        "Land Rover": {
+          "samples": 18,
+          "mae": 3.58,
+          "mape": 1.76,
+          "rmse": 6.03,
+          "r2": 99.51
+        },
+        "Lexus": {
+          "samples": 56,
+          "mae": 1.68,
+          "mape": 0.94,
+          "rmse": 3.65,
+          "r2": 99.9
+        },
+        "Lincoln": {
+          "samples": 11,
+          "mae": 0.99,
+          "mape": 0.71,
+          "rmse": 1.89,
+          "r2": 99.95
+        },
+        "Maserati": {
+          "samples": 1,
+          "mae": 0.73,
+          "mape": 0.18,
+          "rmse": 0.73,
+          "r2": null
+        },
+        "Mazda": {
+          "samples": 31,
+          "mae": 15.55,
+          "mape": 6.07,
+          "rmse": 24.07,
+          "r2": 97.56
+        },
+        "Mercedes-Benz": {
+          "samples": 84,
+          "mae": 27.56,
+          "mape": 3.02,
+          "rmse": 49.99,
+          "r2": 99.81
+        },
+        "Mitsubishi": {
+          "samples": 31,
+          "mae": 20.18,
+          "mape": 6.76,
+          "rmse": 27.44,
+          "r2": 96.88
+        },
+        "Nissan": {
+          "samples": 60,
+          "mae": 1.49,
+          "mape": 0.46,
+          "rmse": 4.05,
+          "r2": 99.94
+        },
+        "Pontiac": {
+          "samples": 1,
+          "mae": 1.71,
+          "mape": 2.04,
+          "rmse": 1.71,
+          "r2": null
+        },
+        "Porsche": {
+          "samples": 17,
+          "mae": 0.75,
+          "mape": 0.38,
+          "rmse": 1.27,
+          "r2": 99.99
+        },
+        "RAM": {
+          "samples": 49,
+          "mae": 2.58,
+          "mape": 1.46,
+          "rmse": 8.16,
+          "r2": 99.31
+        },
+        "Rivian": {
+          "samples": 1,
+          "mae": 12.45,
+          "mape": 3.73,
+          "rmse": 12.45,
+          "r2": null
+        },
+        "Rolls-Royce": {
+          "samples": 1,
+          "mae": 0.06,
+          "mape": 0.03,
+          "rmse": 0.06,
+          "r2": null
+        },
+        "Subaru": {
+          "samples": 41,
+          "mae": 2.96,
+          "mape": 2.36,
+          "rmse": 5.41,
+          "r2": 99.81
+        },
+        "Tesla": {
+          "samples": 10,
+          "mae": 1.35,
+          "mape": 0.88,
+          "rmse": 2.57,
+          "r2": 99.88
+        },
+        "Toyota": {
+          "samples": 197,
+          "mae": 8.72,
+          "mape": 3.08,
+          "rmse": 14.31,
+          "r2": 99.73
+        },
+        "VinFast": {
+          "samples": 41,
+          "mae": 15.21,
+          "mape": 5.79,
+          "rmse": 23.21,
+          "r2": 97.11
+        },
+        "Volkswagen": {
+          "samples": 22,
+          "mae": 0.53,
+          "mape": 0.19,
+          "rmse": 1.65,
+          "r2": 99.99
+        },
+        "Volvo": {
+          "samples": 13,
+          "mae": 1.06,
+          "mape": 0.09,
+          "rmse": 3.06,
+          "r2": 100.0
+        }
+      },
+      "by_vehicle_novelty": {
+        "chua_tung_gap": {
+          "samples": 30,
+          "mae": 15.93,
+          "mape": 6.0,
+          "rmse": 22.77,
+          "r2": 99.95
+        },
+        "da_gap_khi_train": {
+          "samples": 1655,
+          "mae": 8.59,
+          "mape": 2.47,
+          "rmse": 21.97,
+          "r2": 99.88
+        }
+      },
+      "by_price_source": {
+        "gia_uoc_luong": {
+          "samples": 1685,
+          "mae": 8.72,
+          "mape": 2.54,
+          "rmse": 21.98,
+          "r2": 99.89
+        }
+      }
+    },
+    "temporal": {
+      "split": "temporal",
+      "train_samples": 11134,
+      "validation_samples": 1538,
+      "test_samples": 4173,
+      "train_year_min": 1985,
+      "train_year_max": 2024,
+      "test_years": [
+        2026
+      ],
+      "unseen_vehicle_groups": 63,
+      "overall": {
+        "samples": 4173,
+        "mae": 46.21,
+        "mape": 6.08,
+        "rmse": 97.37,
+        "r2": 98.85
+      },
+      "by_price_segment": {
+        "duoi_300_trieu": {
+          "samples": 418,
+          "mae": 2.75,
+          "mape": 1.05,
+          "rmse": 3.1,
+          "r2": -1032.89
+        },
+        "tu_1500_trieu_tro_len": {
+          "samples": 858,
+          "mae": 68.85,
+          "mape": 2.93,
+          "rmse": 99.07,
+          "r2": 97.93
+        },
+        "tu_300_den_duoi_700_trieu": {
+          "samples": 2420,
+          "mae": 26.83,
+          "mape": 6.02,
+          "rmse": 39.64,
+          "r2": 86.52
+        },
+        "tu_700_den_duoi_1500_trieu": {
+          "samples": 477,
+          "mae": 141.89,
+          "mape": 16.42,
+          "rmse": 239.37,
+          "r2": -257.72
+        }
+      },
+      "by_brand": {
+        "Acura": {
+          "samples": 68,
+          "mae": 34.06,
+          "mape": 8.25,
+          "rmse": 39.11,
+          "r2": -70367.14
+        },
+        "Alfa Romeo": {
+          "samples": 2,
+          "mae": 22.55,
+          "mape": 5.44,
+          "rmse": 26.04,
+          "r2": -2711289274.35
+        },
+        "Aston Martin": {
+          "samples": 1,
+          "mae": 11.5,
+          "mape": 2.78,
+          "rmse": 11.5,
+          "r2": null
+        },
+        "Audi": {
+          "samples": 77,
+          "mae": 39.13,
+          "mape": 1.88,
+          "rmse": 40.69,
+          "r2": -64760.01
+        },
+        "BMW": {
+          "samples": 200,
+          "mae": 171.05,
+          "mape": 10.48,
+          "rmse": 229.94,
+          "r2": 93.8
+        },
+        "Buick": {
+          "samples": 34,
+          "mae": 20.28,
+          "mape": 4.9,
+          "rmse": 22.48,
+          "r2": -127969.51
+        },
+        "Cadillac": {
+          "samples": 70,
+          "mae": 28.71,
+          "mape": 6.96,
+          "rmse": 33.51,
+          "r2": -26782.38
+        },
+        "Chevrolet": {
+          "samples": 418,
+          "mae": 2.75,
+          "mape": 1.05,
+          "rmse": 3.1,
+          "r2": -1032.89
+        },
+        "Chrysler": {
+          "samples": 8,
+          "mae": 27.51,
+          "mape": 6.64,
+          "rmse": 27.58,
+          "r2": -42605997.06
+        },
+        "Dodge": {
+          "samples": 38,
+          "mae": 31.32,
+          "mape": 7.57,
+          "rmse": 32.31,
+          "r2": -226529.03
+        },
+        "Ford": {
+          "samples": 573,
+          "mae": 62.88,
+          "mape": 9.6,
+          "rmse": 168.14,
+          "r2": -713.88
+        },
+        "GMC": {
+          "samples": 241,
+          "mae": 35.33,
+          "mape": 8.54,
+          "rmse": 36.52,
+          "r2": -63121.13
+        },
+        "Genesis": {
+          "samples": 53,
+          "mae": 35.92,
+          "mape": 8.68,
+          "rmse": 37.28,
+          "r2": -70383.46
+        },
+        "Honda": {
+          "samples": 230,
+          "mae": 48.81,
+          "mape": 8.59,
+          "rmse": 64.3,
+          "r2": 48.32
+        },
+        "Hyundai": {
+          "samples": 175,
+          "mae": 21.91,
+          "mape": 4.76,
+          "rmse": 27.96,
+          "r2": -40808.27
+        },
+        "INEOS": {
+          "samples": 4,
+          "mae": 45.17,
+          "mape": 10.91,
+          "rmse": 45.17,
+          "r2": -10883702410.55
+        },
+        "INFINITI": {
+          "samples": 12,
+          "mae": 33.0,
+          "mape": 7.98,
+          "rmse": 37.4,
+          "r2": -205367.49
+        },
+        "Jaguar": {
+          "samples": 2,
+          "mae": 185.93,
+          "mape": 6.97,
+          "rmse": 185.99,
+          "r2": null
+        },
+        "Jeep": {
+          "samples": 178,
+          "mae": 33.43,
+          "mape": 1.7,
+          "rmse": 36.8,
+          "r2": -83444.45
+        },
+        "Kia": {
+          "samples": 171,
+          "mae": 70.76,
+          "mape": 8.8,
+          "rmse": 80.12,
+          "r2": 97.85
+        },
+        "Land Rover": {
+          "samples": 76,
+          "mae": 31.45,
+          "mape": 7.6,
+          "rmse": 34.12,
+          "r2": -63157.34
+        },
+        "Lexus": {
+          "samples": 164,
+          "mae": 17.26,
+          "mape": 4.18,
+          "rmse": 24.61,
+          "r2": -44964.6
+        },
+        "Lincoln": {
+          "samples": 37,
+          "mae": 21.59,
+          "mape": 5.22,
+          "rmse": 23.04,
+          "r2": -83288.37
+        },
+        "MINI": {
+          "samples": 3,
+          "mae": 12.17,
+          "mape": 2.94,
+          "rmse": 15.71,
+          "r2": null
+        },
+        "Maserati": {
+          "samples": 1,
+          "mae": 3.86,
+          "mape": 0.93,
+          "rmse": 3.86,
+          "r2": null
+        },
+        "Mazda": {
+          "samples": 58,
+          "mae": 42.95,
+          "mape": 10.29,
+          "rmse": 67.68,
+          "r2": -861.51
+        },
+        "Mercedes-Benz": {
+          "samples": 278,
+          "mae": 109.43,
+          "mape": 5.93,
+          "rmse": 166.33,
+          "r2": 93.73
+        },
+        "Mitsubishi": {
+          "samples": 8,
+          "mae": 134.49,
+          "mape": 26.83,
+          "rmse": 134.53,
+          "r2": 55.04
+        },
+        "Nissan": {
+          "samples": 181,
+          "mae": 10.64,
+          "mape": 1.85,
+          "rmse": 13.22,
+          "r2": -5651.15
+        },
+        "Polestar": {
+          "samples": 1,
+          "mae": 49.19,
+          "mape": 11.88,
+          "rmse": 49.19,
+          "r2": null
+        },
+        "Porsche": {
+          "samples": 41,
+          "mae": 33.51,
+          "mape": 8.13,
+          "rmse": 38.82,
+          "r2": -43844.94
+        },
+        "RAM": {
+          "samples": 159,
+          "mae": 33.73,
+          "mape": 8.17,
+          "rmse": 35.51,
+          "r2": -20185.53
+        },
+        "Subaru": {
+          "samples": 98,
+          "mae": 23.51,
+          "mape": 5.68,
+          "rmse": 28.66,
+          "r2": -125815.4
+        },
+        "Tesla": {
+          "samples": 7,
+          "mae": 66.2,
+          "mape": 16.23,
+          "rmse": 66.21,
+          "r2": -102464.91
+        },
+        "Toyota": {
+          "samples": 368,
+          "mae": 30.57,
+          "mape": 4.09,
+          "rmse": 36.09,
+          "r2": 92.78
+        },
+        "Volkswagen": {
+          "samples": 69,
+          "mae": 5.65,
+          "mape": 1.07,
+          "rmse": 7.69,
+          "r2": -34818.51
+        },
+        "Volvo": {
+          "samples": 69,
+          "mae": 62.11,
+          "mape": 2.37,
+          "rmse": 65.02,
+          "r2": -14315.79
+        }
+      },
+      "by_vehicle_novelty": {
+        "chua_tung_gap": {
+          "samples": 309,
+          "mae": 45.34,
+          "mape": 4.62,
+          "rmse": 51.87,
+          "r2": 99.73
+        },
+        "da_gap_khi_train": {
+          "samples": 3864,
+          "mae": 46.28,
+          "mape": 6.19,
+          "rmse": 100.12,
+          "r2": 98.74
+        }
+      },
+      "by_price_source": {
+        "gia_uoc_luong": {
+          "samples": 4173,
+          "mae": 46.21,
+          "mape": 6.08,
+          "rmse": 97.37,
+          "r2": 98.85
+        }
+      }
+    },
+    "unseen_make_model": {
+      "split": "unseen_make_model",
+      "train_samples": 13626,
+      "validation_samples": 0,
+      "test_samples": 3219,
+      "train_year_min": 1989,
+      "train_year_max": 2026,
+      "test_years": [
+        1985,
+        1998,
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2014,
+        2015,
+        2016,
+        2017,
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025,
+        2026
+      ],
+      "unseen_vehicle_groups": 159,
+      "overall": {
+        "samples": 3219,
+        "mae": 26.33,
+        "mape": 5.92,
+        "rmse": 45.33,
+        "r2": 99.6
+      },
+      "by_price_segment": {
+        "duoi_300_trieu": {
+          "samples": 1020,
+          "mae": 10.44,
+          "mape": 5.91,
+          "rmse": 18.03,
+          "r2": 93.71
+        },
+        "tu_1500_trieu_tro_len": {
+          "samples": 317,
+          "mae": 22.08,
+          "mape": 1.14,
+          "rmse": 46.49,
+          "r2": 99.52
+        },
+        "tu_300_den_duoi_700_trieu": {
+          "samples": 1590,
+          "mae": 31.62,
+          "mape": 6.75,
+          "rmse": 48.88,
+          "r2": 81.0
+        },
+        "tu_700_den_duoi_1500_trieu": {
+          "samples": 292,
+          "mae": 57.63,
+          "mape": 6.65,
+          "rmse": 78.5,
+          "r2": 85.79
+        }
+      },
+      "by_brand": {
+        "Acura": {
+          "samples": 22,
+          "mae": 1.99,
+          "mape": 0.81,
+          "rmse": 3.18,
+          "r2": 99.82
+        },
+        "Alfa Romeo": {
+          "samples": 3,
+          "mae": 51.34,
+          "mape": 24.33,
+          "rmse": 52.85,
+          "r2": 58.91
+        },
+        "Audi": {
+          "samples": 115,
+          "mae": 16.29,
+          "mape": 1.11,
+          "rmse": 22.48,
+          "r2": 99.81
+        },
+        "BMW": {
+          "samples": 224,
+          "mae": 49.1,
+          "mape": 6.2,
+          "rmse": 77.94,
+          "r2": 99.5
+        },
+        "Bentley": {
+          "samples": 1,
+          "mae": 12.42,
+          "mape": 4.08,
+          "rmse": 12.42,
+          "r2": null
+        },
+        "Cadillac": {
+          "samples": 17,
+          "mae": 3.74,
+          "mape": 3.58,
+          "rmse": 5.23,
+          "r2": 99.87
+        },
+        "Chevrolet": {
+          "samples": 185,
+          "mae": 2.71,
+          "mape": 1.59,
+          "rmse": 3.4,
+          "r2": 99.8
+        },
+        "Chrysler": {
+          "samples": 9,
+          "mae": 7.29,
+          "mape": 8.68,
+          "rmse": 8.04,
+          "r2": -322717.43
+        },
+        "Dodge": {
+          "samples": 40,
+          "mae": 8.73,
+          "mape": 7.33,
+          "rmse": 11.88,
+          "r2": 98.32
+        },
+        "FIAT": {
+          "samples": 2,
+          "mae": 6.74,
+          "mape": 8.02,
+          "rmse": 6.77,
+          "r2": null
+        },
+        "Ferrari": {
+          "samples": 4,
+          "mae": 0.54,
+          "mape": 0.18,
+          "rmse": 0.73,
+          "r2": 99.98
+        },
+        "Ford": {
+          "samples": 592,
+          "mae": 24.88,
+          "mape": 6.6,
+          "rmse": 42.58,
+          "r2": 94.49
+        },
+        "GMC": {
+          "samples": 109,
+          "mae": 6.29,
+          "mape": 2.88,
+          "rmse": 11.09,
+          "r2": 98.35
+        },
+        "Genesis": {
+          "samples": 5,
+          "mae": 4.39,
+          "mape": 1.09,
+          "rmse": 4.6,
+          "r2": 90.49
+        },
+        "Honda": {
+          "samples": 54,
+          "mae": 99.53,
+          "mape": 18.37,
+          "rmse": 105.91,
+          "r2": 34.53
+        },
+        "Hyundai": {
+          "samples": 234,
+          "mae": 45.27,
+          "mape": 12.36,
+          "rmse": 58.9,
+          "r2": 83.41
+        },
+        "INFINITI": {
+          "samples": 13,
+          "mae": 9.81,
+          "mape": 5.84,
+          "rmse": 12.36,
+          "r2": 98.45
+        },
+        "Jaguar": {
+          "samples": 2,
+          "mae": 97.9,
+          "mape": 9.86,
+          "rmse": 101.22,
+          "r2": 98.1
+        },
+        "Jeep": {
+          "samples": 3,
+          "mae": 48.61,
+          "mape": 2.7,
+          "rmse": 55.96,
+          "r2": 54.94
+        },
+        "Kia": {
+          "samples": 98,
+          "mae": 77.36,
+          "mape": 14.04,
+          "rmse": 89.07,
+          "r2": 95.31
+        },
+        "Lamborghini": {
+          "samples": 2,
+          "mae": 0.46,
+          "mape": 0.27,
+          "rmse": 0.58,
+          "r2": 100.0
+        },
+        "Land Rover": {
+          "samples": 61,
+          "mae": 4.51,
+          "mape": 1.61,
+          "rmse": 7.12,
+          "r2": 98.75
+        },
+        "Lexus": {
+          "samples": 71,
+          "mae": 7.83,
+          "mape": 5.91,
+          "rmse": 10.29,
+          "r2": 99.18
+        },
+        "Lincoln": {
+          "samples": 34,
+          "mae": 3.29,
+          "mape": 1.94,
+          "rmse": 6.34,
+          "r2": 99.51
+        },
+        "MINI": {
+          "samples": 2,
+          "mae": 6.69,
+          "mape": 7.96,
+          "rmse": 6.75,
+          "r2": null
+        },
+        "Mazda": {
+          "samples": 8,
+          "mae": 16.49,
+          "mape": 12.01,
+          "rmse": 20.32,
+          "r2": 96.24
+        },
+        "Mercedes-Benz": {
+          "samples": 200,
+          "mae": 15.7,
+          "mape": 2.5,
+          "rmse": 30.05,
+          "r2": 99.93
+        },
+        "Mitsubishi": {
+          "samples": 1,
+          "mae": 6.44,
+          "mape": 3.3,
+          "rmse": 6.44,
+          "r2": null
+        },
+        "Nissan": {
+          "samples": 133,
+          "mae": 10.99,
+          "mape": 2.67,
+          "rmse": 13.3,
+          "r2": 99.43
+        },
+        "Porsche": {
+          "samples": 87,
+          "mae": 4.75,
+          "mape": 1.87,
+          "rmse": 7.13,
+          "r2": 99.22
+        },
+        "RAM": {
+          "samples": 8,
+          "mae": 18.97,
+          "mape": 9.25,
+          "rmse": 23.17,
+          "r2": 76.43
+        },
+        "Rolls-Royce": {
+          "samples": 5,
+          "mae": 3.09,
+          "mape": 1.48,
+          "rmse": 5.33,
+          "r2": 99.47
+        },
+        "Subaru": {
+          "samples": 136,
+          "mae": 4.99,
+          "mape": 2.98,
+          "rmse": 8.2,
+          "r2": 99.54
+        },
+        "Toyota": {
+          "samples": 520,
+          "mae": 38.87,
+          "mape": 7.43,
+          "rmse": 52.32,
+          "r2": 96.13
+        },
+        "VinFast": {
+          "samples": 110,
+          "mae": 29.04,
+          "mape": 7.59,
+          "rmse": 42.0,
+          "r2": 94.47
+        },
+        "Volkswagen": {
+          "samples": 103,
+          "mae": 7.68,
+          "mape": 1.95,
+          "rmse": 9.23,
+          "r2": 99.57
+        },
+        "Volvo": {
+          "samples": 6,
+          "mae": 12.02,
+          "mape": 1.77,
+          "rmse": 15.66,
+          "r2": 99.94
+        }
+      },
+      "by_vehicle_novelty": {
+        "chua_tung_gap": {
+          "samples": 3219,
+          "mae": 26.33,
+          "mape": 5.92,
+          "rmse": 45.33,
+          "r2": 99.6
+        }
+      },
+      "by_price_source": {
+        "gia_uoc_luong": {
+          "samples": 3219,
+          "mae": 26.33,
+          "mape": 5.92,
+          "rmse": 45.33,
+          "r2": 99.6
+        }
+      }
+    }
+  },
+  "trained_at": "2026-08-02T17:16:08"
 }

@@ -1,512 +1,693 @@
-# Kịch bản thuyết trình — Dự đoán giá xe ô tô cũ tích hợp AI
+# Kịch bản thuyết trình chi tiết
 
-Tài liệu này là phần ghi chú diễn giải cho bộ PowerPoint `Du_Doan_Gia_Xe_O_To_Cu_Tich_Hop_AI.pptx`. Nội dung được xây dựng từ source code, dataset, báo cáo Word, model và năm ảnh giao diện hiện có của dự án.
+## Đề tài: Dự đoán giá xe ô tô cũ tích hợp AI
 
-## Hướng dẫn trình bày chung
+### Thông tin sử dụng
 
-- Thời lượng đề xuất: khoảng 12–15 phút, chưa bao gồm phần hỏi đáp.
-- Không đọc nguyên văn nội dung trên slide. Slide chỉ cung cấp từ khóa; người trình bày dùng phần “Lời thuyết trình gợi ý” để diễn giải.
-- Khi nói về R², dùng cụm từ “hệ số xác định trên tập kiểm thử”, không gọi R² là “độ chính xác tuyệt đối”.
-- Khi nói về giá dự đoán và độ tin cậy, luôn nhấn mạnh đây là thông tin tham khảo, không phải cam kết về giá giao dịch thực tế.
-- Không khẳng định CNN xử lý hình ảnh trong dự án. CNN 1D ở đây xử lý chuỗi sáu trạng thái vòng đời được tạo từ dữ liệu dạng bảng.
-- Random Forest trong thư mục con `valudrive/` là phiên bản cũ; website hiện hành ở thư mục gốc sử dụng CNN 1D kết hợp LSTM.
+- Số lượng: 20 slide, tỉ lệ 16:9.
+- Thời lượng phù hợp: khoảng 17–20 phút, chưa gồm phần hỏi đáp.
+- Ngôn ngữ: tiếng Việt, diễn giải theo hướng chuyên nghiệp, rõ ý và đúng trọng tâm.
+- Mỗi slide chỉ trình bày một thông điệp chính; không đọc nguyên văn toàn bộ chữ trên màn hình.
+- Các số liệu trong kịch bản được lấy từ source code, `cars_dataset.csv`, `model_metrics.json` và `neural_model_metrics.json`.
+- Mô hình dự đoán giá được ưu tiên trong hệ thống hiện tại là **Extra Trees Regressor + TargetEncoder**.
+- **CNN 1D + LSTM có thật và đã được huấn luyện**, nhưng trong luồng hiện tại chủ yếu phục vụ trực quan hóa activation cho ADMIN và làm phương án dự phòng. Không trình bày CNN–LSTM là model dự đoán chính.
+- Toàn bộ 16.845 nhãn giá hiện có đều được đánh dấu `gia_uoc_luong`; vì vậy không khẳng định kết quả đã đại diện cho giá giao dịch thực tế trên thị trường.
+
+### Cách trình bày chung
+
+1. Mở đầu bằng vấn đề thực tế, sau đó mới chuyển sang kỹ thuật.
+2. Khi nói về sơ đồ, chỉ vào từng khối theo đúng chiều mũi tên.
+3. Khi nói về kết quả, đọc cả sai số và điều kiện đánh giá; không chỉ nhấn mạnh R² cao.
+4. Dùng cụm từ “mức giá tham khảo”, “kết quả trên dataset hiện tại” và “chỉ số độ ổn định” thay cho các khẳng định tuyệt đối.
+5. Các câu chuyển ý dưới đây giúp bài nói liền mạch, tránh dừng đột ngột giữa hai slide.
 
 ---
 
 ## Slide 1 — Trang bìa
 
-**Mục tiêu:** Mở đầu ngắn gọn, giới thiệu đề tài, đơn vị thực hiện và định hướng chính của sản phẩm.
+**Thời lượng gợi ý:** 35–45 giây.
 
-**Thời lượng gợi ý:** 25–35 giây.
+**Mục tiêu của slide:** Giới thiệu đề tài, sản phẩm, đơn vị thực hiện và định hướng chính của bài thuyết trình.
 
-**Nội dung trọng tâm:**
+**Nội dung xuất hiện trên slide:**
 
-- Tên đề tài: Dự đoán giá xe ô tô cũ tích hợp AI.
-- Trường Đại học Phan Thiết, Khoa Công nghệ Thông tin.
-- Đề tài môn Lập trình Python, thực hiện năm 2026.
+- Tiêu đề lớn: **DỰ ĐOÁN GIÁ XE Ô TÔ CŨ TÍCH HỢP AI**.
+- Đồ án ngành Công nghệ Thông tin — Môn Lập trình Python.
+- Trường Đại học Phan Thiết — Khoa Công nghệ Thông tin.
 - Tên sản phẩm: ValuDrive AI.
+- Lâm Đồng, năm 2026.
+
+**Cách trình bày hình ảnh:** Ảnh xe nằm bên phải để tạo điểm nhìn; vùng xanh đậm bên trái dành cho tên đề tài. Không cần diễn giải chi tiết ảnh ở slide này.
 
 **Lời thuyết trình gợi ý:**
 
-“Kính chào thầy/cô và các bạn. Nhóm chúng em xin trình bày đề tài **Dự đoán giá xe ô tô cũ tích hợp AI**, được thực hiện trong môn Lập trình Python tại Khoa Công nghệ Thông tin, Trường Đại học Phan Thiết. Sản phẩm của đề tài có tên là **ValuDrive AI**. Hệ thống sử dụng dữ liệu xe đã qua sử dụng kết hợp mô hình học sâu để đưa ra mức giá tham khảo, khoảng giá, tỷ lệ khấu hao và độ tin cậy, sau đó hiển thị kết quả trên một website trực quan.”
+“Kính chào thầy/cô và các bạn. Nhóm chúng em xin trình bày đề tài **Dự đoán giá xe ô tô cũ tích hợp AI**, được thực hiện trong môn Lập trình Python, Khoa Công nghệ Thông tin, Trường Đại học Phan Thiết. Sản phẩm của đề tài có tên là **ValuDrive AI**. Hệ thống được xây dựng dưới dạng website, cho phép người dùng nhập thông tin một chiếc xe, nhận mức giá tham khảo từ mô hình học máy và sử dụng thêm các chức năng như so sánh xe, theo dõi lịch sử và tham khảo tin đăng trên marketplace. Trong phần trình bày, nhóm sẽ lần lượt giới thiệu bài toán, dữ liệu, mô hình thực tế, kết quả đánh giá và sản phẩm đã hoàn thiện.”
 
-**Câu chuyển ý:** “Trước khi đi vào nội dung kỹ thuật, nhóm xin giới thiệu các thành viên thực hiện đề tài.”
+**Điểm cần nhấn mạnh:** Đây là một hệ thống hỗ trợ tham khảo giá, không phải công cụ xác nhận giá giao dịch.
+
+**Câu chuyển:** “Trước khi đi vào nội dung chuyên môn, nhóm xin giới thiệu các thành viên thực hiện đề tài.”
 
 ---
 
 ## Slide 2 — Thành viên nhóm
 
-**Mục tiêu:** Giới thiệu đầy đủ thành viên, không tự bổ sung vai trò nếu chưa có tài liệu phân công chính thức.
+**Thời lượng gợi ý:** 30–40 giây.
 
-**Thời lượng gợi ý:** 20–25 giây.
+**Mục tiêu của slide:** Giới thiệu nhóm thực hiện và giảng viên hướng dẫn một cách ngắn gọn, trang trọng.
 
-**Nội dung trọng tâm:**
+**Nội dung xuất hiện trên slide:**
 
 - Nguyễn Duy Khang — K15THO0013.
 - Huỳnh Hoài Mong — K15THO0016.
 - Phạm Văn Quỳnh — K15THO0024.
+- Giảng viên hướng dẫn: ThS. Nguyễn Hải Đăng.
 
 **Lời thuyết trình gợi ý:**
 
-“Nhóm thực hiện đề tài gồm ba thành viên: bạn Nguyễn Duy Khang, mã số sinh viên K15THO0013; bạn Huỳnh Hoài Mong, mã số sinh viên K15THO0016; và bạn Phạm Văn Quỳnh, mã số sinh viên K15THO0024. Trong quá trình thực hiện, nhóm cùng tham gia nghiên cứu dữ liệu, xây dựng mô hình, phát triển website và hoàn thiện phần báo cáo.”
+“Nhóm thực hiện đề tài gồm ba thành viên: bạn **Nguyễn Duy Khang**, mã số sinh viên K15THO0013; bạn **Huỳnh Hoài Mong**, mã số sinh viên K15THO0016; và bạn **Phạm Văn Quỳnh**, mã số sinh viên K15THO0024. Trong quá trình thực hiện, các thành viên cùng tham gia chuẩn bị và kiểm tra dữ liệu, nghiên cứu mô hình, phát triển website, kiểm thử chức năng và hoàn thiện báo cáo. Đề tài được thực hiện dưới sự hướng dẫn của **ThS. Nguyễn Hải Đăng**.”
 
-**Câu chuyển ý:** “Tiếp theo là môi trường và các công nghệ thực tế được sử dụng trong source code.”
+**Điểm cần nhấn mạnh:** Không cần trình bày dài về phân công nếu slide không thể hiện bảng phân công cụ thể.
+
+**Câu chuyển:** “Để xây dựng sản phẩm, nhóm sử dụng các công nghệ và thư viện sau đây.”
 
 ---
 
-## Slide 3 — Môi trường thực thi và công nghệ
+## Slide 3 — Môi trường thực thi và công nghệ sử dụng
 
-**Mục tiêu:** Chứng minh lựa chọn công nghệ dựa trên source code và `requirements.txt`, không liệt kê công nghệ không xuất hiện trong dự án.
+**Thời lượng gợi ý:** 55–65 giây.
 
-**Thời lượng gợi ý:** 45–55 giây.
+**Mục tiêu của slide:** Cho người nghe thấy rõ stack công nghệ thực tế và vai trò của từng nhóm thư viện.
 
-**Nội dung trọng tâm:**
+**Nội dung xuất hiện trên slide:**
 
-- Backend: Python và Django.
-- Cơ sở dữ liệu: SQLite thông qua Django ORM.
-- Frontend: HTML, CSS, JavaScript, Fetch API và Canvas 2D.
-- AI: TensorFlow/Keras, scikit-learn, NumPy và pandas.
-- Lưu artifact: định dạng `.keras`, `.pkl` và JSON; sử dụng joblib.
-- Source và tài liệu không ghi rõ hệ điều hành hoặc IDE.
+- Web: Python 3, Django 4.2+, HTML, CSS và JavaScript.
+- Dữ liệu: pandas, NumPy và joblib.
+- AI: scikit-learn 1.9, TensorFlow/Keras 2.20.
+- Lưu trữ: SQLite; ảnh tin đăng sử dụng `ImageField` và Pillow.
+- Ba mô hình có trong project:
+  - Extra Trees + TargetEncoder — dự đoán giá chính.
+  - CNN 1D + LSTM — trực quan hóa activation và dự phòng.
+  - TF-IDF ký tự + Logistic Regression — phân tích cảm xúc đánh giá.
+- Hệ điều hành triển khai và IDE không được khai báo trong source.
+
+**Cách chỉ vào slide:** Trình bày lần lượt ba thẻ phía trên từ trái sang phải, sau đó mới nói đến hai khối phía dưới.
 
 **Lời thuyết trình gợi ý:**
 
-“Về công nghệ, phần máy chủ được xây dựng bằng **Python và Django**. Django phụ trách định tuyến, xử lý request, xác thực người dùng, gọi mô hình và làm việc với cơ sở dữ liệu **SQLite**. Phần giao diện sử dụng HTML, CSS và JavaScript; các yêu cầu dự đoán được gửi bất đồng bộ bằng Fetch API. Riêng trang trực quan hóa mô hình dùng Canvas 2D để vẽ heatmap activation.
+“Về tầng ứng dụng, project được phát triển bằng **Python và Django**, giao diện sử dụng HTML, CSS và JavaScript. Việc đọc, xử lý và tổng hợp dữ liệu được thực hiện bằng **pandas và NumPy**; các pipeline scikit-learn được lưu và nạp lại bằng **joblib**. Cơ sở dữ liệu mặc định của ứng dụng là **SQLite**, còn hình ảnh tin đăng được quản lý thông qua `ImageField` và thư viện Pillow.
 
-Đối với AI, dự án dùng TensorFlow/Keras để xây dựng và nạp mô hình CNN 1D kết hợp LSTM. Scikit-learn được dùng cho LabelEncoder, StandardScaler, chia tập dữ liệu và tính các chỉ số đánh giá. NumPy, pandas và joblib hỗ trợ xử lý dữ liệu và lưu các bộ tiền xử lý. Source code không ghi rõ hệ điều hành hoặc IDE, vì vậy nhóm không tự suy đoán hai thông tin này trong bài trình bày.”
+Về AI, project có ba nhóm mô hình. **Extra Trees kết hợp TargetEncoder** là pipeline được ưu tiên để tạo giá dự đoán. **CNN 1D kết hợp LSTM** được dùng cho trang trực quan hóa mô hình của quản trị viên và làm phương án dự phòng. Mô hình thứ ba là **TF-IDF ký tự kết hợp Logistic Regression**, phục vụ phân tích cảm xúc của nội dung đánh giá. Source code không ghi rõ hệ điều hành triển khai và IDE, vì vậy nhóm không tự bổ sung hai thông tin này.”
 
-**Câu chuyển ý:** “Từ các công nghệ trên, hệ thống được tổ chức theo kiến trúc tổng thể như sau.”
+**Điểm cần nhấn mạnh:** Phân biệt rõ Extra Trees và CNN–LSTM ngay từ đầu để tránh mâu thuẫn ở các slide sau.
+
+**Câu chuyển:** “Các thành phần vừa nêu được kết nối trong kiến trúc tổng thể của ValuDrive AI như sau.”
 
 ---
 
 ## Slide 4 — Sơ đồ tổng thể hệ thống
 
-**Mục tiêu:** Giải thích rõ hai luồng: huấn luyện mô hình ngoại tuyến và suy luận trên website.
+**Thời lượng gợi ý:** 65–80 giây.
 
-**Thời lượng gợi ý:** 55–70 giây.
+**Mục tiêu của slide:** Giúp người nghe hiểu toàn bộ đường đi của dữ liệu từ giao diện đến model, kết quả và cơ sở dữ liệu.
 
-**Nội dung trọng tâm:**
+**Nội dung sơ đồ:**
 
-- Dataset xe cũ → tiền xử lý → đặc trưng → mô hình AI → tỷ lệ giá trị còn lại → giá dự đoán.
-- Mô hình được huấn luyện ngoại tuyến và lưu thành artifact.
-- Django nạp model, encoder và scaler khi ứng dụng khởi động.
-- Website gọi API dự đoán, API so sánh hoặc API activation.
-- SQLite lưu tài khoản và lịch sử dự đoán.
+1. Trình duyệt và Django template.
+2. Django server: URL, view, xác thực và kiểm tra dữ liệu.
+3. Pipeline định giá: TargetEncoder + Extra Trees 150 cây.
+4. Kết quả: giá dự đoán, khoảng ±5%, khấu hao và độ tin cậy.
+5. SQLite: lịch sử dự đoán, tin đăng, đánh giá và dữ liệu giá thị trường.
+6. Artifact triển khai: `car_extra_trees.pkl`, `model_metrics.json`.
+7. Phòng mô hình ADMIN: CNN 1D + LSTM và endpoint activation.
+
+**Cách trình bày sơ đồ:** Chỉ theo chiều từ trái sang phải ở hàng trên. Sau đó giải thích ba khối phụ ở hàng dưới.
 
 **Lời thuyết trình gợi ý:**
 
-“Sơ đồ thể hiện hai giai đoạn chính. Ở giai đoạn thứ nhất, dữ liệu từ `cars_dataset.csv` được kiểm tra, làm sạch, mã hóa và tạo thêm đặc trưng. Mỗi bản ghi sau đó được chuyển thành một tensor chuỗi có kích thước 6 nhân 14 để huấn luyện mô hình CNN 1D kết hợp LSTM. Model không dự đoán trực tiếp số tiền mà dự đoán **tỷ lệ giá trị còn lại**; tỷ lệ này được nhân với giá gốc tham chiếu để tạo ra giá xe dự đoán.
+“Luồng chính bắt đầu từ trình duyệt. Người dùng nhập thông tin trên giao diện và gửi request đến Django. Tại tầng server, hệ thống xác thực quyền truy cập, kiểm tra dữ liệu đầu vào và chuyển thông tin hợp lệ đến pipeline định giá. TargetEncoder biến các trường dạng chữ thành dữ liệu số; Extra Trees sau đó dự đoán tỷ lệ giá trị còn lại và quy đổi thành giá tiền. Kết quả trả về gồm giá dự đoán, khoảng giá ±5%, tỷ lệ khấu hao và độ tin cậy.
 
-Ở giai đoạn vận hành, Django nạp sẵn model, encoder và scaler. Khi người dùng gửi thông tin xe, backend chỉ thực hiện tiền xử lý và suy luận, không huấn luyện lại. Kết quả được trả về giao diện, đồng thời lịch sử dự đoán được lưu trong SQLite. Tài khoản quản trị còn có thể gọi API activation để quan sát phản ứng bên trong hai nhánh CNN và LSTM.”
+Song song với luồng này, SQLite lưu lịch sử dự đoán, tin đăng, đánh giá và dữ liệu mặt bằng giá. Artifact Extra Trees được nạp trực tiếp khi server khởi động. Riêng phòng mô hình dành cho ADMIN sử dụng artifact CNN–LSTM để đọc activation thật, nhưng không thay thế pipeline Extra Trees trong điều kiện hoạt động bình thường.”
 
-**Câu chuyển ý:** “Trong toàn bộ luồng đó, mô hình AI đảm nhận vai trò trung tâm là chuyển đặc trưng xe thành mức giá tham khảo.”
+**Điểm cần nhấn mạnh:** Website không gọi một API AI bên ngoài; model được lưu trong project và nạp tại server Django.
+
+**Câu chuyển:** “Ở trung tâm của luồng xử lý là mô hình AI, có nhiệm vụ biến các đặc trưng xe thành mức giá tham khảo.”
 
 ---
 
 ## Slide 5 — Vai trò của mô hình AI
 
-**Mục tiêu:** Làm rõ đầu vào, quá trình học và đầu ra của mô hình bằng ngôn ngữ dễ hiểu.
+**Thời lượng gợi ý:** 60–70 giây.
 
-**Thời lượng gợi ý:** 55–65 giây.
+**Mục tiêu của slide:** Giải thích rõ đầu vào, quá trình biến đổi và đầu ra của model theo ngôn ngữ dễ hiểu.
 
-**Nội dung trọng tâm:**
+**Nội dung sơ đồ:**
 
-- Mười trường do người dùng nhập.
-- Giá gốc tham chiếu, tuổi xe và km trung bình mỗi năm được hệ thống bổ sung.
-- CNN 1D phát hiện mẫu biến đổi cục bộ giữa các giai đoạn gần nhau.
-- LSTM tổng hợp ảnh hưởng theo thứ tự trong toàn bộ vòng đời.
-- Đầu ra gồm giá dự đoán, khoảng giá ±5%, khấu hao và độ tin cậy.
+1. Mười trường do người dùng nhập.
+2. Backend bổ sung giá gốc tham chiếu, tuổi xe và km trung bình mỗi năm.
+3. TargetEncoder mã hóa bảy trường phân loại.
+4. Extra Trees gồm 150 cây học quan hệ phi tuyến.
+5. Model dự đoán tỷ lệ `giá bán / giá gốc`.
+6. Hệ thống trả giá, khoảng ±5%, khấu hao và độ tin cậy.
 
 **Lời thuyết trình gợi ý:**
 
-“Người dùng cung cấp mười nhóm thông tin chính, gồm hãng xe, dòng xe, năm sản xuất, số kilomet đã đi, nhiên liệu, hộp số, tình trạng, số chủ sở hữu, xuất xứ và màu xe. Backend lấy thêm giá gốc trung vị của đúng hãng và dòng xe trong dataset, đồng thời tính tuổi xe và số kilomet trung bình mỗi năm.
+“Người dùng cung cấp mười nhóm thông tin gồm hãng xe, dòng xe, năm sản xuất, số kilomet đã đi, nhiên liệu, hộp số, tình trạng, số chủ sở hữu, xuất xứ và màu xe. Backend lấy thêm **giá gốc tham chiếu** của đúng hãng–dòng từ dataset, sau đó tính **tuổi xe** và **số kilomet trung bình mỗi năm**. Như vậy model nhận tổng cộng 13 đặc trưng.
 
-Nhánh CNN 1D tìm các mẫu thay đổi cục bộ giữa những mốc vòng đời gần nhau. Nhánh LSTM đọc sáu mốc theo thứ tự để tổng hợp ảnh hưởng tích lũy. Sau khi kết hợp hai nhánh với trạng thái hiện tại của xe, model trả về tỷ lệ giá trị còn lại. Hệ thống chuyển tỷ lệ đó thành giá tiền và hiển thị thêm khoảng giá ±5%, tỷ lệ khấu hao và một chỉ số độ tin cậy. Các kết quả này hỗ trợ tham khảo, không thay thế việc kiểm tra và định giá xe trong thực tế.”
+Model không học trực tiếp số tiền cuối cùng. Thay vào đó, nó dự đoán **tỷ lệ giá bán trên giá gốc**. Tỷ lệ được giới hạn trong khoảng từ 5% đến 120%, rồi nhân với giá gốc để tạo giá dự đoán. Cách thiết kế này phù hợp hơn khi dataset có các xe thuộc nhiều phân khúc giá khác nhau. Đầu ra cuối cùng còn có khoảng giá ±5%, tỷ lệ khấu hao và một chỉ số thể hiện độ ổn định của dự đoán.”
 
-**Câu chuyển ý:** “Việc xây dựng công cụ này xuất phát từ những khó khăn rất cụ thể của bài toán định giá xe cũ.”
+**Điểm cần nhấn mạnh:** Độ tin cậy là chỉ số tham khảo về độ ổn định giữa các cây, không phải xác suất chắc chắn xe sẽ bán đúng mức giá đó.
+
+**Câu chuyển:** “Bài toán này được lựa chọn vì việc định giá xe cũ trong thực tế có nhiều khó khăn.”
 
 ---
 
 ## Slide 6 — Lý do chọn đề tài
 
-**Mục tiêu:** Trình bày vấn đề thực tế và giá trị của giải pháp, không đưa số liệu thị trường không có nguồn.
+**Thời lượng gợi ý:** 45–55 giây.
 
-**Thời lượng gợi ý:** 40–50 giây.
+**Mục tiêu của slide:** Trình bày vấn đề thực tiễn trước khi đi sâu vào mục tiêu kỹ thuật.
 
-**Nội dung trọng tâm:**
+**Bốn ý chính trên slide:**
 
-- Giá xe cũ phụ thuộc nhiều yếu tố.
-- Định giá bằng kinh nghiệm dễ thiếu nhất quán.
-- AI có thể học quan hệ phi tuyến từ dữ liệu.
-- Website giúp người dùng tiếp cận kết quả nhanh hơn.
-
-**Lời thuyết trình gợi ý:**
-
-“Nhóm lựa chọn đề tài vì định giá xe cũ là một bài toán có nhiều biến số. Hai chiếc xe cùng dòng và cùng năm sản xuất vẫn có thể khác giá đáng kể do kilomet sử dụng, tình trạng, số chủ sở hữu, nhiên liệu hoặc xuất xứ. Nếu chỉ dựa trên kinh nghiệm cá nhân, quá trình đánh giá có thể tốn thời gian và thiếu tính thống nhất.
-
-AI phù hợp với bài toán này vì có khả năng học mối quan hệ phi tuyến giữa nhiều đặc trưng cùng lúc. Khi được tích hợp vào website, kết quả có thể được cung cấp nhanh, nhất quán và dễ tiếp cận hơn cho người mua, người bán hoặc cửa hàng xe cũ.”
-
-**Câu chuyển ý:** “Từ vấn đề đó, nhóm xác định ba mục tiêu chính cho đề tài.”
-
----
-
-## Slide 7 — Mục tiêu đề tài
-
-**Mục tiêu:** Nêu rõ sản phẩm cần đạt được ở ba lớp: dữ liệu–mô hình, ứng dụng và giá trị người dùng.
-
-**Thời lượng gợi ý:** 40–50 giây.
-
-**Nội dung trọng tâm:**
-
-- Xây dựng pipeline dữ liệu và mô hình AI.
-- Tích hợp mô hình vào website Django.
-- Cung cấp kết quả định giá và các chức năng hỗ trợ quyết định.
+- Nhu cầu tham khảo giá xe cũ ngày càng lớn.
+- Giá xe chịu ảnh hưởng đồng thời của nhiều yếu tố.
+- Định giá thủ công phụ thuộc kinh nghiệm và khó nhất quán.
+- AI có khả năng xử lý nhiều yếu tố nhanh và đồng nhất.
 
 **Lời thuyết trình gợi ý:**
 
-“Mục tiêu thứ nhất là xây dựng một quy trình hoàn chỉnh từ dữ liệu đến mô hình: kiểm tra dữ liệu, mã hóa, tạo đặc trưng, huấn luyện, đánh giá và lưu model. Mục tiêu thứ hai là tích hợp model vào một website Django để người dùng có thể nhập thông tin xe và nhận kết quả ngay trên giao diện.
+“Thị trường xe đã qua sử dụng có nhu cầu tham khảo giá rất lớn, nhưng giá một chiếc xe không chỉ phụ thuộc vào năm sản xuất. Cùng một dòng xe, mức giá còn thay đổi theo số kilomet, tình trạng, nguồn gốc, số chủ và nhiều đặc điểm khác. Khi định giá hoàn toàn bằng kinh nghiệm, kết quả dễ phụ thuộc chủ quan và khó duy trì sự nhất quán giữa nhiều trường hợp.
 
-Mục tiêu cuối cùng là tạo ra giá trị sử dụng thực tế. Ngoài một con số dự đoán, hệ thống còn cung cấp khoảng giá, tỷ lệ khấu hao, độ tin cậy, lịch sử và chức năng so sánh hai xe. Qua đó, người dùng có thêm một nguồn tham khảo trước khi đưa ra quyết định mua hoặc bán.”
+Từ vấn đề đó, nhóm lựa chọn học máy để tổng hợp đồng thời nhiều đặc trưng và đưa ra một mức giá tham khảo nhanh. AI ở đây đóng vai trò hỗ trợ quyết định, giúp người mua và người bán có thêm cơ sở so sánh trước khi kiểm tra xe thực tế.”
 
-**Câu chuyển ý:** “Để hiểu mức độ áp dụng của hệ thống, chúng ta cần nhìn rõ phạm vi và ranh giới của dữ liệu hiện có.”
+**Điểm cần nhấn mạnh:** Không nói AI thay thế hoàn toàn chuyên gia hoặc việc kiểm tra xe.
+
+**Câu chuyển:** “Từ nhu cầu trên, nhóm xác định các mục tiêu và phạm vi triển khai cụ thể.”
 
 ---
 
-## Slide 8 — Phạm vi và ranh giới dữ liệu
+## Slide 7 — Mục tiêu và phạm vi thực hiện
 
-**Mục tiêu:** Trình bày quy mô thật của dataset đồng thời chủ động thừa nhận các giới hạn chất lượng dữ liệu.
+**Thời lượng gợi ý:** 60–70 giây.
 
-**Thời lượng gợi ý:** 55–70 giây.
+**Mục tiêu của slide:** Nêu rõ đề tài giải quyết những gì và chủ động giới hạn những gì chưa giải quyết.
 
-**Nội dung trọng tâm:**
+**Mục tiêu bên trái:**
 
-- 17.096 bản ghi, 52 hãng và 799 dòng xe.
-- Năm sản xuất từ 1985 đến 2027.
-- Giá bán từ khoảng 41,7 đến 3.424,4 triệu đồng.
-- Có 251 bản ghi năm 2027 cần được rà soát.
-- Một phần giá được chuẩn hóa hoặc ước lượng theo quy tắc.
-- URL nguồn dataset ban đầu không được lưu trong project.
+- Xây dựng pipeline dự đoán giá xe cũ từ dữ liệu bảng.
+- Đánh giá model bằng nhiều cách chia tập và bốn chỉ số.
+- Tích hợp model vào website Django dễ sử dụng.
+- Phát triển dự đoán, so sánh, thống kê, lịch sử và marketplace.
+
+**Phạm vi bên phải:**
+
+- 52 hãng, 790 cặp hãng–dòng, năm sản xuất 1985–2026.
+- Dữ liệu có cấu trúc; chưa phân tích hư hỏng trực tiếp từ ảnh.
+- Kết quả chỉ là mức giá tham khảo.
+- Nhãn giá hiện tại đều là giá ước lượng.
 
 **Lời thuyết trình gợi ý:**
 
-“Dataset hiện hành có 17.096 bản ghi, bao phủ 52 hãng và 799 tên dòng xe. Năm sản xuất trải từ 1985 đến 2027; giá bán trong dữ liệu nằm trong khoảng 41,7 đến hơn 3.424 triệu đồng. Quy mô này giúp mô hình quan sát được nhiều phân khúc giá và nhiều loại xe khác nhau.
+“Về mục tiêu kỹ thuật, nhóm xây dựng một pipeline hoàn chỉnh từ dữ liệu, tiền xử lý, huấn luyện, đánh giá đến tích hợp website. Model được kiểm tra bằng nhiều cách chia tập thay vì chỉ dùng một tập test ngẫu nhiên. Về sản phẩm, website hỗ trợ dự đoán, so sánh hai xe, theo dõi thống kê, lưu lịch sử và quản lý marketplace.
 
-Tuy nhiên, nhóm cũng xác định một số ranh giới quan trọng. Dataset có 251 bản ghi mang năm 2027, là dữ liệu tương lai so với thời điểm thực hiện năm 2026 và cần được kiểm tra lại trước khi triển khai thực tế. Script chuẩn bị dữ liệu cho thấy một phần giá đã được chuẩn hóa hoặc ước lượng theo quy tắc. Ngoài ra, project không lưu URL nguồn dataset ban đầu. Vì vậy, các kết quả đánh giá phải được hiểu trong phạm vi của chính dataset hiện tại, chưa phải bằng chứng đầy đủ về hiệu quả trên toàn bộ thị trường.”
+Về phạm vi, dataset bao phủ 52 hãng và 790 cặp hãng–dòng trong giai đoạn 1985–2026. Tuy nhiên dữ liệu chủ yếu là thuộc tính dạng bảng, chưa phản ánh đầy đủ ngoại thất, nội thất, lịch sử tai nạn hoặc bảo dưỡng. Đặc biệt, nhãn giá trong dataset hiện đều là giá ước lượng. Vì vậy nhóm xác định rõ kết quả của hệ thống là giá tham khảo.”
 
-**Câu chuyển ý:** “Tiếp theo, nhóm trình bày cấu trúc cụ thể và phân bố của dataset này.”
+**Điểm cần nhấn mạnh:** Việc nêu giới hạn chủ động thể hiện cách đánh giá khoa học, không làm giảm giá trị của đề tài.
 
----
-
-## Slide 9 — Dataset hiện hành
-
-**Mục tiêu:** Giới thiệu cấu trúc 12 cột và giúp người nghe hình dung một bản ghi xe được biểu diễn như thế nào.
-
-**Thời lượng gợi ý:** 50–60 giây.
-
-**Nội dung trọng tâm:**
-
-- Bảy cột phân loại và năm cột số.
-- Tệp cuối không có ô trống hoặc bản ghi trùng.
-- Toyota, Ford và Chevrolet là các hãng có nhiều bản ghi nhất.
-- Ví dụ một bản ghi Ford F-350 năm 2025.
-
-**Lời thuyết trình gợi ý:**
-
-“Tệp dữ liệu cuối có 12 cột. Bảy cột dạng phân loại gồm hãng xe, dòng xe, nhiên liệu, hộp số, tình trạng, xuất xứ và màu xe. Năm cột dạng số gồm năm sản xuất, số kilomet đã đi, số chủ sở hữu, giá gốc và giá bán. Qua kiểm tra trực tiếp tệp hiện hành, dataset không còn giá trị trống và không có bản ghi trùng hoàn toàn.
-
-Biểu đồ bên trái cho thấy Toyota và Ford là hai hãng có số bản ghi lớn nhất, tiếp theo là Chevrolet, Honda và Hyundai. Thẻ ví dụ bên phải minh họa một bản ghi Ford F-350 năm 2025 với các thông số sử dụng và hai mức giá. Mỗi dòng như vậy là một trạng thái hiện tại của xe; dataset chưa lưu lịch sử của cùng một xe ở nhiều thời điểm.”
-
-**Câu chuyển ý:** “Từ 12 cột nguồn, hệ thống lựa chọn và xây dựng các đặc trưng đầu vào cho model như sau.”
+**Câu chuyển:** “Tiếp theo, nhóm trình bày cụ thể quy mô và cấu trúc của dataset.”
 
 ---
 
-## Slide 10 — Các thuộc tính đưa vào mô hình
-
-**Mục tiêu:** Phân biệt thông tin người dùng nhập, thông tin tham chiếu và đặc trưng do hệ thống tính toán.
-
-**Thời lượng gợi ý:** 55–65 giây.
-
-**Nội dung trọng tâm:**
-
-- Mười thông tin người dùng nhập.
-- Giá gốc trung vị theo hãng và dòng xe.
-- Tuổi xe và km trung bình mỗi năm.
-- Tổng cộng 13 đặc trưng cơ sở.
-- Thêm tiến độ vòng đời để mỗi mốc có 14 kênh.
-- Project chưa có feature importance hoặc SHAP.
-
-**Lời thuyết trình gợi ý:**
-
-“Mười trường trên giao diện được chuyển thành dữ liệu đầu vào, trong đó các trường dạng chữ được mã hóa bằng LabelEncoder. Hệ thống không yêu cầu người dùng nhập giá gốc. Thay vào đó, backend lấy giá gốc trung vị của đúng hãng và dòng xe trong dataset làm giá trị tham chiếu.
-
-Hai đặc trưng mới được tính tự động là tuổi xe và số kilomet trung bình mỗi năm. Như vậy, mỗi xe có 13 đặc trưng cơ sở. Khi tạo chuỗi vòng đời, hệ thống thêm một giá trị tiến độ từ 0 đến 1, làm cho mỗi mốc có 14 kênh dữ liệu. Cần lưu ý rằng project chưa tính feature importance hoặc SHAP, nên danh sách trên chỉ thể hiện đầu vào của model, không phải thứ hạng nhân quả về mức độ ảnh hưởng đến giá.”
-
-**Câu chuyển ý:** “Các đặc trưng này phải trải qua một quy trình tiền xử lý thống nhất trước khi được đưa vào mạng neural.”
-
----
-
-## Slide 11 — Tiền xử lý dữ liệu
-
-**Mục tiêu:** Giải thích pipeline theo đúng thứ tự thực thi và nhấn mạnh biện pháp tránh rò rỉ dữ liệu.
-
-**Thời lượng gợi ý:** 60–75 giây.
-
-**Nội dung trọng tâm:**
-
-- Kiểm tra 12 cột bắt buộc và ép kiểu dữ liệu.
-- Loại bỏ dòng thiếu, sai hoặc trùng.
-- LabelEncoder cho bảy trường phân loại.
-- Tính tuổi xe và km/năm.
-- Chia train/validation/test theo tỷ lệ 80/10/10 với seed 42.
-- Tạo chuỗi sáu mốc và chuẩn hóa bằng StandardScaler.
-- Scaler chỉ được fit trên tập train.
-
-**Lời thuyết trình gợi ý:**
-
-“Pipeline bắt đầu bằng việc đọc CSV, kiểm tra đủ 12 cột, chuẩn hóa chuỗi ký tự và chuyển các cột số về đúng kiểu. Những dòng thiếu, sai kiểu, giá không hợp lệ hoặc trùng sẽ bị loại bỏ. Bảy trường phân loại được chuyển thành số bằng LabelEncoder; sau đó hệ thống tính tuổi xe và kilomet trung bình mỗi năm.
-
-Dữ liệu được chia thành 80% train, 10% validation và 10% test với `random_state` bằng 42. Từ 13 đặc trưng cơ sở, hàm dùng chung trong `neural_features.py` tạo sáu trạng thái vòng đời: 0%, 20%, 40%, 60%, 80% và 100%. StandardScaler chỉ được fit trên tập train, rồi mới dùng để biến đổi validation, test và dữ liệu từ website. Cách làm này giúp hạn chế rò rỉ thông tin từ tập kiểm thử vào quá trình huấn luyện.”
-
-**Câu chuyển ý:** “Sau bước tiền xử lý, tensor 6 nhân 14 được đưa vào kiến trúc CNN 1D kết hợp LSTM.”
-
----
-
-## Slide 12 — Mô hình AI thực tế: CNN 1D + LSTM
-
-**Mục tiêu:** Trình bày chính xác cấu trúc model đang được website sử dụng.
+## Slide 8 — Dataset: quy mô, cấu trúc và nguồn nhãn
 
 **Thời lượng gợi ý:** 75–90 giây.
 
-**Nội dung trọng tâm:**
+**Mục tiêu của slide:** Trình bày số liệu dataset và giải thích rõ nguồn nhãn giá để người nghe hiểu đúng kết quả model.
 
-- Input có kích thước `(6, 14)`.
-- Nhánh CNN: Conv1D 64 → BatchNorm → Conv1D 32 → Global Average Pooling.
-- Nhánh LSTM: 48 unit.
-- Trạng thái hiện tại: 14 giá trị ở mốc cuối.
-- Hợp nhất 32 + 48 + 14 = 94 giá trị.
-- Dense 64 → Dropout 0,15 → Dense 32 → Dense 1.
-- Tổng cộng 26.529 tham số.
-- Output là tỷ lệ giá trị còn lại, không phải số tiền trực tiếp.
+**Số liệu trên slide:**
+
+- 16.845 bản ghi hợp lệ.
+- 13 cột dữ liệu nguồn.
+- 52 hãng xe.
+- 790 cặp hãng–dòng.
+- Năm sản xuất từ 1985 đến 2026.
+- Giá bán nhỏ nhất 41,72 triệu; lớn nhất 3.424,39 triệu; trung bình 599,96 triệu VNĐ.
+- Phân bố nhiên liệu:
+  - Xăng: 13.708 bản ghi — 81,4%.
+  - Dầu: 1.446 — 8,6%.
+  - Hybrid: 1.038 — 6,2%.
+  - Điện: 653 — 3,9%.
+- 16.845/16.845 dòng có `nguon_gia = gia_uoc_luong`.
 
 **Lời thuyết trình gợi ý:**
 
-“Model nhận tensor có sáu bước và 14 đặc trưng trên mỗi bước. Khi huấn luyện, GaussianNoise mức 0,02 tạo nhiễu nhỏ trên đầu vào đã chuẩn hóa để tăng tính ổn định.
+“Dataset sau khi kiểm tra có **16.845 bản ghi và 13 cột nguồn**, bao phủ 52 hãng cùng 790 cặp hãng–dòng. Các hãng có nhiều bản ghi nhất gồm Toyota, Ford, Chevrolet, Honda và Hyundai. Xe sử dụng nhiên liệu xăng chiếm hơn 81%, nên phân bố dữ liệu chưa cân bằng tuyệt đối giữa các nhóm nhiên liệu. Dải giá rất rộng, từ khoảng 41,72 triệu đến hơn 3.424 triệu đồng.
 
-Nhánh thứ nhất là CNN 1D. Tầng Conv1D đầu có 64 filter, tầng thứ hai có 32 filter, đều dùng kernel bằng 2. Sau Batch Normalization, Global Average Pooling rút tensor activation thành vector 32 chiều. Nhánh thứ hai là LSTM 48 unit, cung cấp vector trạng thái ẩn cuối gồm 48 giá trị. Model cũng lấy trực tiếp 14 đặc trưng của trạng thái xe ở mốc cuối.
+Điểm quan trọng nhất nằm ở khối bên phải: toàn bộ 16.845 bản ghi đều được đánh dấu là **giá ước lượng**, chưa có bản ghi nào được xác nhận là giá giao dịch thực tế. Vì vậy, kết quả đánh giá sau đây cho biết model học bộ dữ liệu hiện tại tốt đến mức nào; chưa thể xem đó là bằng chứng đầy đủ về độ chính xác trên thị trường thực.”
 
-Ba phần được ghép thành vector 94 chiều, đi qua Dense 64, Dropout 0,15, Dense 32 và Dense 1. Model có tổng cộng 26.529 tham số. Đầu ra là tỷ lệ giá bán trên giá gốc; backend giới hạn tỷ lệ từ 5% đến 120% rồi nhân với giá gốc để tạo giá dự đoán. Random Forest nằm trong thư mục con là phiên bản cũ và không thuộc luồng dự đoán hiện tại.”
+**Điểm cần nhấn mạnh:** Đây là lưu ý quan trọng nhất của phần dữ liệu và nên nói chậm, rõ ràng.
 
-**Câu chuyển ý:** “Để thấy rõ lý do kết hợp hai nhánh, slide tiếp theo giải thích vai trò riêng của CNN và LSTM.”
+**Không nên nói:** “Dataset gồm 16.845 giao dịch thật” hoặc “giá trong dataset là giá thị trường đã xác nhận”.
+
+**Câu chuyển:** “Từ dataset này, pipeline tạo 13 đặc trưng đầu vào và model sử dụng mỗi đặc trưng với mức độ khác nhau.”
 
 ---
 
-## Slide 13 — CNN và LSTM trong bài toán
+## Slide 9 — Các đặc trưng ảnh hưởng đến dự đoán
 
-**Mục tiêu:** Giải thích CNN 1D và LSTM đúng ngữ cảnh dữ liệu dạng bảng được chuyển thành chuỗi.
+**Thời lượng gợi ý:** 65–75 giây.
+
+**Mục tiêu của slide:** Giải thích model sử dụng những thuộc tính nào và đưa ra feature importance thực tế từ artifact.
+
+**Cấu trúc 13 đặc trưng:**
+
+- Bảy biến phân loại: hãng xe, dòng xe, nhiên liệu, hộp số, tình trạng, xuất xứ và màu xe.
+- Sáu biến số: năm sản xuất, km đã đi, số chủ sở hữu, giá gốc tham chiếu, tuổi xe và km trung bình mỗi năm.
+
+**Feature importance nổi bật:**
+
+- Năm sản xuất: 25,0%.
+- Tuổi xe: 22,0%.
+- Tình trạng xe: 21,5%.
+- Dòng xe: 14,5%.
+- Hãng xe: 6,8%.
+- Số km đã đi: 6,6%.
+- Giá gốc tham chiếu: 1,8%.
+- Xuất xứ: 0,6%.
+- Số chủ sở hữu: 0,5%.
+
+**Lời thuyết trình gợi ý:**
+
+“Biểu đồ này không phải số liệu minh họa mà được trích trực tiếp từ `feature_importances_` của model Extra Trees đã lưu. Ba đặc trưng có mức đóng góp nổi bật nhất là **năm sản xuất, tuổi xe và tình trạng xe**. Tiếp theo là dòng xe, hãng xe và số kilomet đã đi.
+
+Tuy nhiên, cần đọc biểu đồ một cách thận trọng. Năm sản xuất và tuổi xe có quan hệ toán học trực tiếp, nên mức importance của chúng có thể chia sẻ hoặc thay thế lẫn nhau giữa các cây. Feature importance cho biết model sử dụng tín hiệu nào nhiều hơn, nhưng không chứng minh quan hệ nhân quả hoặc cho biết riêng một đặc trưng làm giá tăng, giảm bao nhiêu triệu đồng.”
+
+**Điểm cần nhấn mạnh:** Biểu đồ mô tả hành vi model, không phải bảng quy tắc định giá cố định.
+
+**Câu chuyển:** “Trước khi đưa các đặc trưng vào model, dữ liệu được kiểm tra và biến đổi theo quy trình sau.”
+
+---
+
+## Slide 10 — Tiền xử lý dữ liệu
+
+**Thời lượng gợi ý:** 60–70 giây.
+
+**Mục tiêu của slide:** Mô tả pipeline làm sạch và tạo đặc trưng, đồng thời cho thấy cách hạn chế lỗi dữ liệu.
+
+**Sáu bước trên sơ đồ:**
+
+1. Đọc `cars_dataset.csv` bằng UTF-8-SIG.
+2. Kiểm tra cột bắt buộc và chuyển kiểu dữ liệu.
+3. Phát hiện giá không hợp lệ, km âm, số chủ nhỏ hơn 1.
+4. Loại dữ liệu trùng và năm sản xuất tương lai.
+5. Tạo tuổi xe, km/năm và nhóm `hãng|dòng`.
+6. TargetEncoder năm fold cho biến phân loại; biến số được giữ nguyên.
+
+**Kết quả audit của lần huấn luyện đã lưu:**
+
+- 0 dòng thiếu hoặc không hợp lệ bị loại.
+- 0 dòng năm tương lai bị loại.
+- 0 dòng trùng bị loại.
+- 16.845 dòng hợp lệ được dùng.
+
+**Lời thuyết trình gợi ý:**
+
+“Pipeline bắt đầu bằng việc kiểm tra đầy đủ schema, chuẩn hóa dữ liệu chữ và chuyển các cột số về đúng kiểu. Những trường hợp giá không dương, số kilomet âm, số chủ không hợp lệ, năm sản xuất tương lai hoặc bản ghi trùng sẽ bị loại. Sau đó hệ thống tạo tuổi xe và số kilomet trung bình mỗi năm, đồng thời tạo khóa nhóm hãng–dòng phục vụ phép chia tập.
+
+Bảy biến phân loại được xử lý bằng **TargetEncoder năm fold**. Cách mã hóa theo fold giúp giảm nguy cơ sử dụng trực tiếp thông tin mục tiêu của chính bản ghi đang được biến đổi. Báo cáo audit hiện tại cho thấy file đầu vào đã được chuẩn bị sạch: toàn bộ 16.845 dòng đều vượt qua bước kiểm tra.”
+
+**Điểm cần nhấn mạnh:** “Không có dòng bị loại” nghĩa là dataset đầu vào hiện đã sạch theo các quy tắc đã lập trình, không có nghĩa dữ liệu hoàn toàn không có sai lệch nghiệp vụ.
+
+**Câu chuyển:** “Dữ liệu sau tiền xử lý được đưa vào Extra Trees — mô hình dự đoán chính của website.”
+
+---
+
+## Slide 11 — Mô hình chính: Extra Trees Regressor + TargetEncoder
+
+**Thời lượng gợi ý:** 75–90 giây.
+
+**Mục tiêu của slide:** Trình bày chính xác pipeline model đang tạo giá dự đoán cho người dùng.
+
+**Thông số trên slide:**
+
+- Target: `giá bán / giá gốc`, giới hạn 5–120%.
+- TargetEncoder: `smooth=auto`, 5-fold, `random_state=42`.
+- ExtraTreesRegressor:
+  - 150 cây.
+  - `min_samples_leaf=3`.
+  - `max_features=1.0`.
+  - `n_jobs=-1`.
+- Độ tin cậy kết hợp độ phân tán giữa các cây với MAE test.
+
+**Lời thuyết trình gợi ý:**
+
+“Mô hình dự đoán chính là **Extra Trees Regressor**. Đây là một mô hình tổ hợp gồm nhiều cây quyết định, trong đó quá trình chọn ngưỡng được ngẫu nhiên hóa mạnh hơn Random Forest. Kết quả cuối là trung bình dự đoán của 150 cây. Cấu hình `min_samples_leaf=3` giúp hạn chế việc mỗi lá chỉ ghi nhớ một mẫu riêng lẻ, còn `n_jobs=-1` cho phép tận dụng các lõi CPU khi huấn luyện và suy luận.
+
+Pipeline dự đoán tỷ lệ giá bán trên giá gốc thay vì số tiền trực tiếp. Khi tính độ tin cậy, hệ thống lấy dự đoán riêng của từng cây, đo độ lệch chuẩn giữa 150 kết quả, sau đó kết hợp với MAE test để ước lượng mức bất định tương đối. Chỉ số này giúp so sánh độ ổn định giữa các trường hợp, nhưng chưa phải xác suất được hiệu chỉnh theo thống kê.”
+
+**Ưu điểm cần nêu:** Phù hợp dữ liệu bảng, học quan hệ phi tuyến, suy luận nhanh và không yêu cầu chuẩn hóa thang đo phức tạp.
+
+**Hạn chế cần nêu:** Phụ thuộc mạnh vào chất lượng nhãn và khó ngoại suy khi gặp vùng dữ liệu hoàn toàn mới.
+
+**Câu chuyển:** “Bên cạnh Extra Trees, project còn có CNN 1D kết hợp LSTM; vai trò của mô hình này cần được giải thích riêng.”
+
+---
+
+## Slide 12 — CNN 1D + LSTM: có thật nhưng không phải nhánh ưu tiên
+
+**Thời lượng gợi ý:** 85–100 giây.
+
+**Mục tiêu của slide:** Chứng minh CNN–LSTM thật sự tồn tại trong source, đồng thời tránh trình bày sai vai trò của nó.
+
+**Kiến trúc trên slide:**
+
+- Đầu vào `(6, 14)`.
+- Sáu mốc vòng đời: 0%, 20%, 40%, 60%, 80%, 100%.
+- Mỗi bước có 13 đặc trưng xe và một giá trị tiến độ.
+- Nhánh CNN: Conv1D 64 → BatchNorm → Conv1D 32 → GlobalAveragePooling.
+- Nhánh LSTM: 48 memory units.
+- Ghép 32 CNN + 48 LSTM + 14 trạng thái hiện tại = vector 94 chiều.
+- Dense 64 → Dropout → Dense 32 → một đầu ra tỷ lệ giá trị còn lại.
+- 26.529 tham số; metrics lưu 74 epoch trên 17.096 mẫu của lần train trước.
+
+**Lời thuyết trình gợi ý:**
+
+“CNN 1D và LSTM trong project là mô hình thật, được định nghĩa trong `train_model.py` và lưu tại `car_cnn_lstm.keras`. CNN ở đây **không xử lý ảnh**. Phép tích chập chạy theo trục sáu giai đoạn vòng đời, còn 14 thuộc tính tại mỗi bước được xem như các kênh dữ liệu. Nhánh CNN học mẫu thay đổi cục bộ giữa các giai đoạn kề nhau; nhánh LSTM tổng hợp tác động tích lũy theo thứ tự từ 0% đến 100% vòng đời.
+
+Hai nhánh được ghép với trạng thái hiện tại rồi đưa qua các tầng Dense để dự đoán tỷ lệ giá trị còn lại. Tuy nhiên chuỗi sáu bước được tái tạo từ một snapshot hiện tại bằng cách tăng dần tuổi xe, số kilomet và số chủ; đây chưa phải lịch sử giao dịch thật của cùng một chiếc xe. Trong website hiện tại, khi `car_extra_trees.pkl` nạp thành công, Extra Trees được ưu tiên. CNN–LSTM chủ yếu cung cấp activation thật cho trang ADMIN và làm phương án dự phòng.”
+
+**Thông tin tham khảo khi bị hỏi về metrics CNN–LSTM:** File `neural_model_metrics.json` lưu MAE 24,85 triệu, MAPE 7,81% và R² 99,65%; đây là một lần train khác trên 17.096 mẫu, không dùng làm kết quả chính của slide 14.
+
+**Không nên nói:** “CNN phân tích ảnh xe” hoặc “LSTM học lịch sử giao dịch thật”.
+
+**Câu chuyển:** “Sau khi lựa chọn Extra Trees làm pipeline triển khai, nhóm đánh giá model bằng ba kịch bản khác nhau.”
+
+---
+
+## Slide 13 — Quy trình huấn luyện, đánh giá và lưu mô hình
 
 **Thời lượng gợi ý:** 65–80 giây.
 
-**Nội dung trọng tâm:**
+**Mục tiêu của slide:** Trình bày sự tách biệt giữa bước đánh giá model và bước huấn luyện artifact triển khai.
 
-- Sáu mốc vòng đời từ 0% đến 100%.
-- CNN 1D dùng kernel 2 để quan sát hai mốc kề nhau.
-- LSTM đọc tuần tự và duy trì thông tin tích lũy.
-- Hai nhánh tạo các biểu diễn bổ sung cho nhau.
-- Chuỗi là dữ liệu tái tạo, chưa phải lịch sử thật.
+**Luồng trên slide:**
+
+`Dataset → tiền xử lý → ba phép chia → huấn luyện → đánh giá → train lại toàn bộ → lưu artifact → tích hợp Django`
+
+**Ba phép chia:**
+
+- Ngẫu nhiên: 80% train, 10% validation, 10% test.
+- Theo thời gian:
+  - Train: năm sản xuất trước 2025.
+  - Validation: năm 2025.
+  - Test: năm 2026.
+- Hãng–dòng chưa gặp: GroupShuffleSplit theo khóa `hang_xe|ten_xe`.
+
+**Artifact được lưu:**
+
+- `car_extra_trees.pkl`.
+- `model_metrics.json`.
 
 **Lời thuyết trình gợi ý:**
 
-“CNN trong dự án là **CNN 1D trên chuỗi**, không phải CNN xử lý ảnh xe. Kernel có kích thước 2 nên mỗi filter quan sát hai giai đoạn vòng đời kề nhau và toàn bộ 14 kênh tại các giai đoạn đó. Nhờ vậy, CNN có thể phản ứng với những mẫu thay đổi cục bộ, chẳng hạn tuổi và kilomet cùng tăng giữa hai mốc.
+“Sau tiền xử lý, model được đánh giá trên ba kịch bản. Phép chia ngẫu nhiên kiểm tra hiệu quả khi train và test có phân bố tương tự. Phép chia theo thời gian giữ toàn bộ xe năm 2026 cho test, giúp mô phỏng trường hợp dự đoán dữ liệu mới hơn. Phép chia theo nhóm đảm bảo các cặp hãng–dòng trong test chưa xuất hiện ở train, qua đó kiểm tra mức tổng quát cho dòng xe lạ.
 
-LSTM đọc lần lượt từ 0% đến 100%. Cơ chế cổng quên, cổng ghi và trạng thái bộ nhớ giúp mạng duy trì hoặc cập nhật các tín hiệu tích lũy qua chuỗi. CNN cung cấp 32 đặc trưng tổng hợp, còn LSTM cung cấp 48 đặc trưng tuần tự; hai biểu diễn được kết hợp với trạng thái hiện tại để dự đoán tỷ lệ giá trị còn lại.
+Sau khi thu được metrics, pipeline triển khai được huấn luyện lại trên toàn bộ dữ liệu hợp lệ. Model và báo cáo đánh giá được lưu thành artifact để Django nạp khi khởi động. Việc train lại trên toàn bộ dữ liệu chỉ dùng cho triển khai; các chỉ số vẫn được lấy từ những lần đánh giá tách biệt trước đó.”
 
-Giới hạn quan trọng là sáu mốc được nội suy từ một bản ghi hiện tại. Đây chưa phải lịch sử giá hoặc lịch sử sử dụng thật của cùng một xe qua sáu thời điểm. Vì vậy, model đáp ứng mục tiêu nghiên cứu kiến trúc tuần tự nhưng cần dữ liệu dọc thực tế để kiểm chứng mạnh hơn.”
+**Điểm cần nhấn mạnh:** Không lấy kết quả đánh giá trên chính dữ liệu dùng để fit model triển khai cuối cùng.
 
-**Câu chuyển ý:** “Sau khi xác định kiến trúc, nhóm huấn luyện và lưu model theo quy trình sau.”
+**Câu chuyển:** “Ba kịch bản tạo ra mức sai số khác nhau, thể hiện rõ trong kết quả thực nghiệm.”
 
 ---
 
-## Slide 14 — Quy trình huấn luyện mô hình
+## Slide 14 — Kết quả thực nghiệm
 
-**Mục tiêu:** Trình bày các thiết lập huấn luyện, callback và artifact được tạo ra.
+**Thời lượng gợi ý:** 90–110 giây.
+
+**Mục tiêu của slide:** Trình bày kết quả có bối cảnh, không chỉ chọn chỉ số đẹp nhất.
+
+**Kịch bản ngẫu nhiên:**
+
+- 1.685 mẫu test.
+- MAE: 8,72 triệu VNĐ.
+- MAPE: 2,54%.
+- RMSE: 21,98 triệu VNĐ.
+- R²: 99,89%.
+
+**Kịch bản theo thời gian — kết quả chính:**
+
+- 4.173 mẫu test, gồm xe năm 2026.
+- MAE: 46,21 triệu VNĐ.
+- MAPE: 6,08%.
+- RMSE: 97,37 triệu VNĐ.
+- R²: 98,85%.
+
+**Kịch bản hãng–dòng chưa gặp:**
+
+- 3.219 mẫu test.
+- MAE: 26,33 triệu VNĐ.
+- MAPE: 5,92%.
+- RMSE: 45,33 triệu VNĐ.
+- R²: 99,60%.
+
+**Lời thuyết trình gợi ý:**
+
+“Kết quả ngẫu nhiên đạt MAE 8,72 triệu và R² 99,89%, nhưng đây là kịch bản dễ hơn vì train và test có thể chia sẻ nhiều đặc điểm phân bố. Nhóm chọn **phép chia theo thời gian** làm kết quả chính. Trên 4.173 xe năm 2026, MAE tăng lên 46,21 triệu, RMSE 97,37 triệu và MAPE 6,08%, trong khi R² vẫn đạt 98,85%. Điều này cho thấy model theo được xu hướng lớn của dải giá, nhưng sai số tuyệt đối ở một số xe vẫn có thể cao.
+
+Ở kịch bản giữ riêng hãng–dòng chưa gặp, MAE là 26,33 triệu và MAPE 5,92%. Sự khác biệt giữa ba kịch bản chứng minh cách chia tập ảnh hưởng rất lớn đến cách hiểu hiệu quả model. Ngoài ra, vì toàn bộ nhãn giá là giá ước lượng, các chỉ số trên chưa phải bằng chứng xác nhận độ chính xác với giao dịch thật.”
+
+**Giải thích ngắn các chỉ số nếu cần:**
+
+- MAE: sai lệch tuyệt đối trung bình, dễ diễn giải theo triệu VNĐ.
+- RMSE: phạt mạnh hơn các trường hợp sai số lớn.
+- MAPE: sai số trung bình theo phần trăm.
+- R²: tỷ lệ biến thiên của giá được model giải thích trên tập đánh giá.
+
+**Lý do không có scatter giá thật–dự đoán:** Artifact không lưu cặp `y_true/y_pred` của từng mẫu; nhóm không tự tạo số liệu giả.
+
+**Câu chuyển:** “Các artifact và pipeline vừa trình bày đã được tích hợp thành website với ba nhóm giao diện chính.”
+
+---
+
+## Slide 15 — Giao diện 1/3: Trang chủ và tài khoản
 
 **Thời lượng gợi ý:** 55–70 giây.
 
-**Nội dung trọng tâm:**
+**Mục tiêu của slide:** Giới thiệu luồng sử dụng cơ bản từ truy cập website đến nhận kết quả và quản lý tài khoản.
 
-- Chia 13.676 train, 1.710 validation và 1.710 test.
-- Adam với learning rate 0,001.
-- Huber loss, batch size 128 và tối đa 80 epoch.
-- ReduceLROnPlateau và EarlyStopping.
-- Lần train hiện tại dừng ở 74 epoch.
-- Lưu model, encoder, scaler và metrics.
+**Ba ảnh trên slide:**
 
-**Lời thuyết trình gợi ý:**
+1. Trang chủ và kết quả định giá.
+2. Đăng nhập.
+3. Đăng ký.
 
-“Sau khi chia dữ liệu, tập train có 13.676 mẫu; validation và test mỗi tập có 1.710 mẫu. Model được tối ưu bằng Adam với learning rate ban đầu là 0,001. Hàm mất mát Huber được lựa chọn để giảm ảnh hưởng quá mức của một số mẫu có sai số lớn. Batch size là 128 và số epoch tối đa là 80.
+**Các chức năng cần mô tả:**
 
-Trong quá trình train, ReduceLROnPlateau giảm learning rate khi validation loss không cải thiện sau bốn epoch. EarlyStopping dừng quá trình nếu validation loss không cải thiện sau tám epoch và khôi phục bộ trọng số tốt nhất. Lần huấn luyện hiện tại dừng ở epoch thứ 74. Sau đó hệ thống lưu model `.keras`, các LabelEncoder, feature scaler, target scaler và tệp metrics để Django sử dụng khi khởi động.”
-
-**Câu chuyển ý:** “Các artifact này được tích hợp thành năm nhóm giao diện và chức năng chính trên website.”
-
----
-
-## Slide 15 — Giao diện và chức năng hệ thống
-
-**Mục tiêu:** Giới thiệu nhanh năm màn hình thực tế, tập trung vào giá trị chức năng thay vì mô tả chi tiết từng nút.
-
-**Thời lượng gợi ý:** 60–75 giây.
-
-**Nội dung trọng tâm:**
-
-- Trang chủ: nhập thông số và nhận kết quả định giá.
-- So sánh: dự đoán song song cho hai xe.
-- Thống kê: tổng lượt, chỉ số model và phân bố lịch sử tra cứu.
-- Lịch sử: hiển thị tối đa 50 lượt gần nhất của người dùng.
-- Mô hình AI: heatmap CNN/LSTM dành cho tài khoản staff.
+- Form nhập thông tin xe.
+- Giá dự đoán, giá gốc, khoảng ±5%, khấu hao và độ tin cậy.
+- Ước tính tổng chi phí sở hữu — TCO.
+- Đăng ký, đăng nhập và lưu dữ liệu theo tài khoản.
 
 **Lời thuyết trình gợi ý:**
 
-“Ảnh lớn bên trái là trang chủ. Người dùng chọn các thông số xe, gửi yêu cầu và nhận giá dự đoán, giá gốc, khoảng giá, khấu hao và độ tin cậy ngay trên cùng trang.
+“Trang chủ là giao diện trung tâm của hệ thống. Người dùng chọn hãng, dòng, năm sản xuất, số kilomet cùng các thông tin liên quan rồi bấm dự đoán. Kết quả được hiển thị ngay bên dưới, gồm giá dự đoán, giá gốc tham chiếu, tỷ lệ khấu hao, khoảng giá và độ tin cậy. Trang chủ còn có phần ước tính tổng chi phí sở hữu trong một khoảng thời gian dự kiến, bao gồm khấu hao, nhiên liệu hoặc điện và bảo dưỡng.
 
-Giao diện so sánh cho phép nhập đồng thời hai chiếc xe và trình bày kết quả song song để hỗ trợ lựa chọn. Trang thống kê tổng hợp số lượt dự đoán, chỉ số model và các phân bố theo hãng, dòng xe, tình trạng hoặc nhiên liệu. Trang lịch sử yêu cầu đăng nhập và hiển thị tối đa 50 lượt gần nhất của chính người dùng.
+Người dùng chưa có tài khoản vẫn có thể tham khảo giá, nhưng chức năng đăng ký và đăng nhập giúp hệ thống gắn lịch sử dự đoán, tin đăng và đánh giá với đúng người dùng. Các biểu mẫu xác thực được thiết kế ngắn gọn, tập trung vào thao tác chính.”
 
-Cuối cùng, trang Mô hình AI chỉ dành cho tài khoản có quyền staff. Trang này hiển thị activation thật từ tầng CNN và trạng thái ẩn của LSTM theo sáu giai đoạn, hỗ trợ giải thích và trình bày cách model phản ứng với một đầu vào cụ thể.”
+**Điểm cần nhấn mạnh:** TCO là ước tính theo tham số đầu vào và quy tắc trong hệ thống, không phải hóa đơn chi phí thực tế.
 
-**Câu chuyển ý:** “Từ góc nhìn người sử dụng, một yêu cầu dự đoán được xử lý qua năm bước chính.”
-
----
-
-## Slide 16 — Quy trình người dùng dự đoán giá
-
-**Mục tiêu:** Mô tả chính xác luồng request từ giao diện đến model và cơ sở dữ liệu.
-
-**Thời lượng gợi ý:** 55–70 giây.
-
-**Nội dung trọng tâm:**
-
-- Nhập mười thông tin xe.
-- Kiểm tra hãng, dòng xe, năm, kilomet và thông số kỹ thuật.
-- Mã hóa, tạo đặc trưng và tensor `(1, 6, 14)`.
-- Suy luận bằng CNN 1D + LSTM.
-- Chạy Monte Carlo Dropout 20 lần để ước lượng độ bất định.
-- Trả kết quả và lưu lịch sử.
-
-**Lời thuyết trình gợi ý:**
-
-“Đầu tiên, người dùng nhập mười thông tin xe trên form. Backend kiểm tra hãng và dòng xe, giới hạn năm sản xuất theo dòng xe, đồng thời kiểm tra số kilomet trong khoảng hợp lệ. Nhiên liệu và hộp số có thể được chuẩn hóa theo thông số thường gặp của dòng xe trong dataset.
-
-Sau đó, các trường phân loại được mã hóa bằng encoder đã lưu; hệ thống lấy giá gốc trung vị, tính tuổi xe và kilomet mỗi năm, tạo chuỗi sáu bước rồi chuẩn hóa thành tensor `(1, 6, 14)`. Model thực hiện một lượt suy luận chính để tạo giá dự đoán. Tiếp theo, hệ thống nhân đầu vào thành 20 bản sao và chạy model với Dropout đang hoạt động để ước lượng độ dao động. Độ dao động này được kết hợp với MAE test để tạo chỉ số độ tin cậy từ 0% đến 99%.
-
-Cuối cùng, website hiển thị giá, khoảng ±5%, khấu hao và độ tin cậy. Bản ghi dự đoán được lưu vào SQLite; người dùng đã đăng nhập có thể xem lịch sử cá nhân.”
-
-**Câu chuyển ý:** “Hiệu quả của model trong lần huấn luyện hiện tại được thể hiện qua các chỉ số sau.”
+**Câu chuyển:** “Sau khi tham khảo giá, người dùng có thể tìm xe trên marketplace hoặc đặt hai xe cạnh nhau để so sánh.”
 
 ---
 
-## Slide 17 — Kết quả thực nghiệm
-
-**Mục tiêu:** Diễn giải đúng ba chỉ số có thật và chủ động nêu những dữ liệu đánh giá chưa được lưu.
-
-**Thời lượng gợi ý:** 70–90 giây.
-
-**Nội dung trọng tâm:**
-
-- R² = 99,65% trên 1.710 mẫu test.
-- MAE = 24,85 triệu đồng.
-- MAPE = 7,81%.
-- 74 epoch và 26.529 tham số.
-- Không có MSE, RMSE hoặc dự đoán từng mẫu trong artifact hiện hành.
-
-**Lời thuyết trình gợi ý:**
-
-“Trên tập test gồm 1.710 mẫu, model đạt R² là 99,65%. Chỉ số này cho biết model giải thích được phần lớn biến thiên giá trong chính tập kiểm thử hiện tại; đây không phải tỷ lệ dự đoán đúng tuyệt đối. MAE là 24,85 triệu đồng, nghĩa là sai lệch tuyệt đối trung bình giữa giá dự đoán và giá trong dataset khoảng 24,85 triệu. MAPE là 7,81%, thể hiện sai số tuyệt đối tương đối trung bình theo tỷ lệ.
-
-Model được huấn luyện 74 epoch và có 26.529 tham số. Các chỉ số này được lấy nguyên từ `model_metrics.json`, không được tự tính lại hoặc làm tròn theo nguồn khác. Artifact hiện tại không lưu MSE, RMSE và không lưu cặp `y_true/y_pred` của từng mẫu, vì vậy nhóm không dựng biểu đồ giá thật–giá dự đoán hoặc tự tạo các chỉ số còn thiếu.
-
-Kết quả R² cao cũng cần được đọc thận trọng vì một phần giá trong dataset đã được chuẩn hóa hoặc ước lượng theo quy tắc. Muốn khẳng định khả năng áp dụng ngoài thị trường, cần thêm một tập kiểm thử độc lập từ dữ liệu giao dịch mới.”
-
-**Câu chuyển ý:** “Từ kết quả và quá trình triển khai, nhóm tổng hợp các ưu điểm và hạn chế chính của hệ thống.”
-
----
-
-## Slide 18 — Ưu điểm và hạn chế
-
-**Mục tiêu:** Đánh giá cân bằng, thể hiện nhóm hiểu cả giá trị lẫn giới hạn kỹ thuật của sản phẩm.
+## Slide 16 — Giao diện 2/3: Marketplace và so sánh xe
 
 **Thời lượng gợi ý:** 65–80 giây.
 
-**Nội dung trọng tâm:**
+**Mục tiêu của slide:** Cho thấy model không đứng độc lập mà được tích hợp vào quy trình tham khảo mua bán xe.
 
-- Ưu điểm: pipeline end-to-end, phản hồi nhanh, nhiều chức năng, trực quan activation và có test.
-- Hạn chế: chuỗi nội suy, dữ liệu có phần ước lượng, LabelEncoder, giá tham chiếu còn đơn giản và chưa có external test.
+**Ba ảnh trên slide:**
+
+1. Sàn xe.
+2. Chi tiết tin đăng.
+3. So sánh hai xe.
+
+**Các chức năng cần mô tả:**
+
+- Tìm kiếm theo tiêu đề, hãng, dòng hoặc khu vực; lọc theo hãng.
+- Hiển thị giá rao và giá AI gợi ý trên mỗi tin.
+- Trang chi tiết có ảnh, thông số, người bán, liên hệ, chênh lệch giá và mặt bằng thị trường.
+- Chủ tin có thể sửa hoặc xóa tin của mình.
+- Người dùng có thể đánh giá bằng số sao và nội dung nhận xét.
+- So sánh hai xe theo giá dự đoán, giá gốc, khấu hao, khoảng giá, độ tin cậy và dữ liệu thị trường nếu có.
 
 **Lời thuyết trình gợi ý:**
 
-“Ưu điểm đầu tiên là dự án đã xây dựng được một quy trình end-to-end: từ dữ liệu, mô hình đến website. Hệ thống phản hồi nhanh, không chỉ trả giá mà còn có khoảng giá, khấu hao và độ tin cậy. Các chức năng so sánh, thống kê, lịch sử và xác thực người dùng giúp sản phẩm hoàn chỉnh hơn một trang demo dự đoán đơn lẻ. Ngoài ra, trang staff trực quan hóa activation thật và source có test cho chuỗi vòng đời, endpoint dự đoán và phân quyền.
+“Marketplace hiển thị các xe đang bán cùng hai mức giá: giá người bán đưa ra và giá AI gợi ý. Người dùng có thể tìm theo hãng, dòng, tiêu đề hoặc khu vực. Khi mở một tin, hệ thống trình bày thông số xe, thông tin người bán, mức chênh lệch giữa giá rao và giá AI, đồng thời tổng hợp mặt bằng giá từ các tin phù hợp nếu cơ sở dữ liệu có dữ liệu gần đây.
 
-Về hạn chế, chuỗi sáu mốc hiện là dữ liệu nội suy chứ chưa phải lịch sử thật. Dataset có một phần giá ước lượng, thiếu URL nguồn gốc và có 251 bản ghi năm 2027 cần rà soát. LabelEncoder biểu diễn danh mục bằng số nguyên nên có thể tạo cảm giác thứ tự không tồn tại; embedding là một hướng cải thiện. Giá gốc trung vị cũng chưa xét phiên bản động cơ, option hoặc khu vực. Cuối cùng, các chỉ số mới chỉ phản ánh tập test nội bộ, chưa có kiểm thử ngoài mẫu và giám sát sai số sau triển khai.”
+Chức năng so sánh sử dụng cùng pipeline để định giá hai xe trong một request. Kết quả được đặt cạnh nhau để người dùng đối chiếu giá dự đoán, khấu hao, độ tin cậy và giá thị trường. Hệ thống chỉ kết luận dựa trên dữ liệu đang có, không tự khẳng định một chiếc xe tốt hơn về chất lượng vật lý.”
 
-**Câu chuyển ý:** “Những hạn chế trên cũng xác định rõ các hướng phát triển ưu tiên cho giai đoạn tiếp theo.”
+**Điểm cần nhấn mạnh:** Giá marketplace là dữ liệu tham khảo từ tin đăng; không đồng nghĩa giá giao dịch cuối cùng.
+
+**Câu chuyển:** “Nhóm giao diện tiếp theo hỗ trợ theo dõi dữ liệu sử dụng và quan sát hoạt động nội bộ của mô hình.”
+
+---
+
+## Slide 17 — Giao diện 3/3: Phân tích và quản trị
+
+**Thời lượng gợi ý:** 65–80 giây.
+
+**Mục tiêu của slide:** Trình bày chức năng thống kê, lịch sử cá nhân và trang giải thích model cho ADMIN.
+
+**Ba ảnh trên slide:**
+
+1. Thống kê tổng quan.
+2. Lịch sử dự đoán.
+3. Mô hình AI dành cho ADMIN.
+
+**Các chức năng cần mô tả:**
+
+- Thống kê tổng lượt dự đoán, top hãng, top dòng, phân bố tình trạng và nhiên liệu.
+- Hiển thị metrics của pipeline Extra Trees trên trang thống kê.
+- Lịch sử cá nhân giới hạn 50 dự đoán gần nhất của tài khoản đang đăng nhập.
+- Trang ADMIN mô phỏng sáu mốc vòng đời.
+- Backend chọn 16 filter CNN nổi bật trong 32 filter và 16 unit LSTM nổi bật trong 48 unit.
+- Endpoint trang và endpoint dữ liệu đều kiểm tra quyền `is_staff`.
+
+**Lời thuyết trình gợi ý:**
+
+“Trang thống kê tổng hợp hành vi sử dụng hệ thống, ví dụ hãng và dòng xe được tra nhiều nhất, phân bố tình trạng và nhiên liệu. Lịch sử chỉ truy vấn dữ liệu của người dùng hiện tại, giúp bảo đảm mỗi tài khoản xem đúng các lần dự đoán của mình.
+
+Trang **Mô hình AI** dành riêng cho tài khoản có quyền staff. Backend đọc activation thật của tầng `cnn_conv_2`; với LSTM, hệ thống tạo một lớp probe có `return_sequences=True` và sao chép đúng trọng số để quan sát trạng thái ẩn tại cả sáu bước. Giao diện chỉ chọn 16 filter hoặc unit có activation nổi bật để biểu đồ dễ đọc. Màu đậm thể hiện activation có độ lớn cao; không được hiểu trực tiếp là giá chắc chắn tăng hoặc giảm.”
+
+**Điểm cần nhấn mạnh:** Đây là trực quan hóa biểu diễn nội bộ, chưa phải phương pháp giải thích nhân quả như SHAP.
+
+**Câu chuyển:** “Từ toàn bộ quy trình và sản phẩm, nhóm tổng hợp các ưu điểm và hạn chế chính.”
+
+---
+
+## Slide 18 — Quy trình sử dụng, ưu điểm và hạn chế
+
+**Thời lượng gợi ý:** 70–85 giây.
+
+**Mục tiêu của slide:** Đánh giá sản phẩm cân bằng, thể hiện nhóm hiểu cả giá trị và ranh giới của hệ thống.
+
+**Luồng người dùng trên slide:**
+
+`Nhập thông tin → kiểm tra dữ liệu → tạo đặc trưng → Extra Trees suy luận → hiển thị và lưu kết quả`
+
+**Ưu điểm:**
+
+- Dự đoán nhanh và giao diện nhất quán.
+- Pipeline đánh giá bằng ba kịch bản.
+- Tích hợp so sánh, marketplace, lịch sử, thống kê và độ tin cậy.
+- Artifact được lưu để tái sử dụng khi server khởi động.
+
+**Hạn chế:**
+
+- Toàn bộ nhãn giá hiện là giá ước lượng.
+- Chưa phản ánh đầy đủ nội thất, ngoại thất, tai nạn và bảo dưỡng.
+- Chuỗi CNN–LSTM được tái tạo, chưa phải lịch sử thật.
+- Extra Trees khó ngoại suy khi gặp vùng dữ liệu hoặc xu hướng thị trường hoàn toàn mới.
+- Độ tin cậy chưa phải xác suất được hiệu chỉnh.
+
+**Lời thuyết trình gợi ý:**
+
+“Về trải nghiệm, người dùng chỉ cần nhập thông tin, còn các bước kiểm tra, tạo đặc trưng, suy luận và lưu lịch sử được hệ thống tự động thực hiện. Sản phẩm có ưu điểm là tốc độ phản hồi nhanh, giao diện thống nhất và tích hợp nhiều chức năng thay vì chỉ có một form dự đoán. Về phương pháp, model được đánh giá bằng ba kịch bản giúp nhìn kết quả thực tế hơn.
+
+Tuy nhiên, giới hạn lớn nhất vẫn là chất lượng nhãn. Khi toàn bộ giá đều là giá ước lượng, model có thể học rất tốt quy tắc tạo dữ liệu mà chưa chắc phản ánh đầy đủ giao dịch ngoài thị trường. Ngoài ra, dữ liệu chưa mô tả tình trạng vật lý và chuỗi CNN–LSTM chưa phải lịch sử thật. Vì vậy hệ thống phù hợp nhất với vai trò hỗ trợ tham khảo.”
+
+**Điểm cần nhấn mạnh:** Ưu điểm và hạn chế phải được trình bày cân bằng, không phòng thủ hoặc né tránh giới hạn dữ liệu.
+
+**Câu chuyển:** “Từ các hạn chế đã xác định, nhóm đề xuất năm hướng phát triển ưu tiên.”
 
 ---
 
 ## Slide 19 — Hướng phát triển
 
-**Mục tiêu:** Đề xuất lộ trình khả thi, ưu tiên dữ liệu và đánh giá trước các tính năng mở rộng.
+**Thời lượng gợi ý:** 60–75 giây.
 
-**Thời lượng gợi ý:** 55–70 giây.
+**Mục tiêu của slide:** Đề xuất lộ trình phát triển có thứ tự ưu tiên, bắt đầu từ dữ liệu thay vì chỉ tăng độ phức tạp model.
 
-**Nội dung trọng tâm:**
+**Năm hướng trên slide:**
 
-- Chuẩn hóa nguồn và cập nhật dữ liệu thị trường.
-- Rà soát bản ghi tương lai và quản lý phiên bản dataset.
-- Thu thập lịch sử thật của cùng một xe.
-- Bổ sung external test, RMSE và giám sát drift.
-- Thêm tình trạng nội/ngoại thất, bảo dưỡng, tai nạn, khu vực và hình ảnh.
-- So sánh với baseline và chuẩn bị triển khai production.
+1. **Dữ liệu thật:** thu thập giá giao dịch có nguồn, thời điểm và khu vực rõ ràng.
+2. **Đánh giá bền vững:** tập kiểm thử độc lập, backtest theo thời gian và theo dõi data drift.
+3. **Ảnh và tình trạng:** bổ sung nội thất, ngoại thất, tai nạn, bảo dưỡng; chỉ dùng computer vision khi có ảnh gắn nhãn phù hợp.
+4. **Triển khai:** API dự đoán, cơ sở dữ liệu production, bảo mật và giám sát model.
+5. **Thị trường:** mở rộng thu thập dữ liệu hợp pháp và cập nhật mặt bằng giá theo thời gian.
 
 **Lời thuyết trình gợi ý:**
 
-“Hướng phát triển ưu tiên đầu tiên là chất lượng dữ liệu. Cần ghi rõ nguồn, thời điểm thu thập, khu vực và cập nhật giá thị trường định kỳ; đồng thời rà soát các bản ghi tương lai và quản lý phiên bản dataset.
+“Hướng ưu tiên đầu tiên không phải thêm một mô hình phức tạp hơn, mà là thu thập **giá giao dịch thật** có nguồn và thời gian rõ ràng. Khi có nhãn đáng tin cậy, nhóm có thể tạo tập kiểm thử độc lập, backtest theo thời gian và theo dõi sự thay đổi phân bố dữ liệu sau triển khai.
 
-Về mô hình, nhóm đề xuất thu thập lịch sử thật của cùng một xe qua nhiều thời điểm để kiểm chứng giá trị của LSTM. Quá trình đánh giá nên lưu dự đoán từng mẫu, bổ sung RMSE, dùng tập kiểm thử độc lập và theo dõi data drift sau triển khai. Các thuộc tính như nội thất, ngoại thất, lịch sử bảo dưỡng, tai nạn, khu vực và ảnh xe có thể giúp phản ánh tình trạng thực tế tốt hơn.
+Tiếp theo, hệ thống có thể bổ sung dữ liệu nội thất, ngoại thất, tai nạn và bảo dưỡng. Computer vision chỉ nên triển khai khi có tập ảnh được gắn nhãn đúng mục tiêu. Về hạ tầng, cần xây dựng API, chuyển sang cơ sở dữ liệu production, tắt cấu hình debug và bổ sung giám sát model. Cuối cùng, dữ liệu marketplace cần được cập nhật thường xuyên và thu thập theo quy định của nguồn.”
 
-Ngoài ra, CNN 1D + LSTM cần được so sánh công bằng với các baseline như Random Forest hoặc XGBoost trên cùng một cách chia dữ liệu. Khi chuyển sang production, hệ thống cần tắt chế độ DEBUG, củng cố bảo mật, chuẩn hóa API và bổ sung dashboard giám sát.”
+**Điểm cần nhấn mạnh:** Thứ tự hợp lý là dữ liệu → đánh giá → đặc trưng/model → triển khai.
 
-**Câu chuyển ý:** “Từ toàn bộ quá trình trên, nhóm xin tổng kết những kết quả chính của đề tài.”
+**Câu chuyển:** “Từ toàn bộ quá trình nghiên cứu và xây dựng, nhóm xin tổng kết những kết quả chính của đề tài.”
 
 ---
 
-## Slide 20 — Kết luận, cảm ơn và hỏi đáp
-
-**Mục tiêu:** Kết thúc rõ ràng, khẳng định kết quả đạt được nhưng không phóng đại khả năng ứng dụng.
+## Slide 20 — Kết luận và cảm ơn
 
 **Thời lượng gợi ý:** 40–55 giây.
 
-**Nội dung trọng tâm:**
+**Mục tiêu của slide:** Tóm tắt giá trị đạt được, kết thúc dứt khoát và mời hội đồng đặt câu hỏi.
 
-- Hoàn thành pipeline CNN 1D + LSTM và artifact triển khai.
-- Hoàn thành website dự đoán, so sánh, thống kê, lịch sử và trực quan mô hình.
-- Giá trị sử dụng là hỗ trợ tham khảo.
-- Cần dữ liệu mới và kiểm thử ngoài mẫu để tiến tới ứng dụng thực tế.
+**Nội dung xuất hiện trên slide:**
+
+- Hoàn thiện pipeline Extra Trees và đánh giá đa kịch bản.
+- Tích hợp thành website Django có dự đoán, so sánh, marketplace, thống kê và lịch sử.
+- Duy trì CNN–LSTM cho mục tiêu nghiên cứu, trực quan hóa và dự phòng.
+- Lời cảm ơn và Q&A.
 
 **Lời thuyết trình gợi ý:**
 
-“Qua đề tài, nhóm đã xây dựng được pipeline xử lý dữ liệu và mô hình CNN 1D kết hợp LSTM, lưu đầy đủ các artifact để tái sử dụng khi triển khai. Model đã được tích hợp vào website Django với các chức năng dự đoán, so sánh hai xe, thống kê, lịch sử theo người dùng và phòng trực quan hóa mô hình dành cho quản trị viên.
+“Qua đề tài, nhóm đã xây dựng được một quy trình tương đối đầy đủ từ chuẩn bị dữ liệu, tạo đặc trưng, huấn luyện và đánh giá model đến tích hợp thành website. **Extra Trees kết hợp TargetEncoder** là pipeline dự đoán chính; **CNN 1D kết hợp LSTM** được duy trì cho mục tiêu nghiên cứu và trực quan hóa. Website đã cung cấp các chức năng dự đoán, so sánh, marketplace, lịch sử, thống kê và quản trị.
 
-Kết quả cho thấy hệ thống có tiềm năng hỗ trợ tra cứu và tham khảo giá xe nhanh chóng. Tuy nhiên, để sử dụng trong môi trường thực tế, cần tiếp tục cải thiện chất lượng dữ liệu, thu thập dữ liệu thị trường mới và đánh giá trên tập ngoài mẫu. Nhóm xin chân thành cảm ơn thầy/cô và các bạn đã lắng nghe. Nhóm xin sẵn sàng tiếp nhận câu hỏi và trao đổi.”
+Kết quả cho thấy khả năng tích hợp AI vào một bài toán thực tế, đồng thời nhóm cũng xác định rõ giới hạn của dữ liệu ước lượng và hướng cải thiện trong tương lai. Nhóm xin chân thành cảm ơn thầy/cô và các bạn đã lắng nghe. Nhóm sẵn sàng tiếp nhận câu hỏi và trao đổi.”
 
-**Kết thúc:** Dừng lại, hướng về người nghe và mời đặt câu hỏi: “Nhóm xin mời thầy/cô và các bạn đặt câu hỏi.”
+**Cách kết thúc:** Dừng một nhịp sau câu cảm ơn, nhìn về phía hội đồng và mời đặt câu hỏi. Không tiếp tục giải thích thêm khi chưa có câu hỏi.
 
 ---
 
-## Các câu nhấn mạnh nên sử dụng khi phản biện
+# Phần ghi nhớ nhanh khi trả lời phản biện
 
-- “CNN trong dự án là Conv1D theo trục sáu giai đoạn vòng đời, không phải CNN xử lý ảnh.”
-- “LSTM học trên chuỗi vòng đời được tái tạo có thứ tự; đây chưa phải lịch sử thật của cùng một xe.”
-- “Model dự đoán tỷ lệ giá trị còn lại, sau đó backend nhân tỷ lệ với giá gốc tham chiếu để tạo giá tiền.”
-- “R² 99,65% là hệ số xác định trên tập test hiện tại, không phải cam kết độ chính xác 99,65% ngoài thị trường.”
-- “Độ tin cậy kết hợp dao động từ 20 lần Monte Carlo Dropout với MAE test; đây là chỉ báo kỹ thuật, không phải xác suất chắc chắn giá giao dịch đúng.”
-- “Random Forest trong thư mục con là phiên bản cũ; luồng website hiện tại nạp `car_cnn_lstm.keras`.”
-- “Những chỉ số hoặc dữ liệu không có trong artifact, như MSE, RMSE và dự đoán từng mẫu, không được nhóm tự tạo.”
+## 1. Mô hình nào đang dự đoán giá chính?
+
+“Trong `do_predict`, hệ thống kiểm tra `PRICE_MODEL_LOADED` trước. Khi `car_extra_trees.pkl` nạp thành công, Extra Trees tạo giá dự đoán. CNN–LSTM chỉ được gọi ở nhánh dự phòng và phục vụ trang activation dành cho ADMIN.”
+
+## 2. Tại sao R² cao nhưng MAE theo thời gian vẫn là 46,21 triệu?
+
+“R² đo mức model giải thích biến thiên trên toàn dải giá, trong khi MAE đo sai lệch trung bình theo đơn vị triệu đồng. Dataset có dải giá từ khoảng 41,72 đến 3.424,39 triệu, nên model có thể theo đúng xu hướng lớn và vẫn có sai số tuyệt đối đáng kể.”
+
+## 3. CNN có xử lý ảnh xe không?
+
+“Không. Project dùng Conv1D trên chuỗi sáu giai đoạn vòng đời. Ảnh tin đăng chỉ được lưu và hiển thị; chưa được đưa vào model định giá.”
+
+## 4. LSTM có học lịch sử thật của cùng một chiếc xe không?
+
+“Chưa. Chuỗi được tái tạo từ snapshot hiện tại bằng cách tăng dần tuổi, số km và số chủ theo sáu mốc. Đây là giới hạn đã được nhóm ghi rõ.”
+
+## 5. Dataset có phải giá giao dịch thật không?
+
+“Chưa. Trường `nguon_gia` của cả 16.845 dòng hiện là `gia_uoc_luong`. Vì vậy các metrics phản ánh dataset hiện tại và kết quả chỉ nên dùng để tham khảo.”
+
+## 6. Độ tin cậy có nghĩa là gì?
+
+“Đó là chỉ số ổn định được tính từ độ phân tán dự đoán giữa 150 cây kết hợp với MAE test. Chỉ số này không phải xác suất đã được hiệu chỉnh và không bảo đảm giá giao dịch.”
+
+## 7. Vì sao chọn kết quả theo thời gian làm kết quả chính?
+
+“Phép chia theo thời gian giữ xe năm 2026 làm tập test và gần với tình huống dự đoán dữ liệu mới hơn. Nó thận trọng và thực tế hơn phép chia ngẫu nhiên trong project hiện tại.”
+
+# Các thông tin không được tự bổ sung khi thuyết trình
+
+- Không khẳng định hệ điều hành hoặc IDE cụ thể vì source không khai báo.
+- Không gọi dataset là dữ liệu giao dịch thật.
+- Không nói CNN xử lý ảnh xe.
+- Không nói LSTM học lịch sử thật của cùng một xe.
+- Không gọi độ tin cậy là xác suất xe sẽ bán đúng giá.
+- Không tạo hoặc đọc thêm MSE, scatter `y_true/y_pred` vì artifact không lưu dữ liệu cần thiết.
+- Không khẳng định model đã sẵn sàng triển khai production trên toàn thị trường.

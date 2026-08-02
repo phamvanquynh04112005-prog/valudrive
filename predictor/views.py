@@ -8,6 +8,7 @@ import math
 import statistics
 import joblib
 import numpy as np
+import pandas as pd
 import tensorflow as tf
 from tensorflow import keras
 from datetime import datetime, timedelta
@@ -30,19 +31,42 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NAM_HIEN_TAI = datetime.now().year
 
 try:
+    encoders = joblib.load(os.path.join(BASE_DIR, 'encoders.pkl'))
+except (FileNotFoundError, OSError, ValueError):
+    encoders = {}
+
+try:
+    with open(os.path.join(BASE_DIR, 'model_metrics.json'), encoding='utf-8') as f:
+        MODEL_METRICS = json.load(f)
+except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+    MODEL_METRICS = {'r2': 0, 'mae': 0, 'mape': 0, 'n_samples': 0}
+
+try:
+    with open(
+        os.path.join(BASE_DIR, 'neural_model_metrics.json'),
+        encoding='utf-8',
+    ) as metrics_file:
+        NEURAL_MODEL_METRICS = json.load(metrics_file)
+except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+    NEURAL_MODEL_METRICS = {
+        'r2': 0,
+        'mae': 0,
+        'mape': 0,
+        'n_samples': 0,
+        'timeline_steps': 6,
+    }
+
+try:
     model = keras.models.load_model(
         os.path.join(BASE_DIR, 'car_cnn_lstm.keras'),
         compile=False,
     )
-    encoders = joblib.load(os.path.join(BASE_DIR, 'encoders.pkl'))
     neural_preprocessor = joblib.load(
         os.path.join(BASE_DIR, 'neural_preprocessor.pkl')
     )
     feature_scaler = neural_preprocessor['feature_scaler']
     target_scaler = neural_preprocessor['target_scaler']
-    MODEL_LOADED = True
-    with open(os.path.join(BASE_DIR, 'model_metrics.json'), encoding='utf-8') as f:
-        MODEL_METRICS = json.load(f)
+    NEURAL_MODEL_LOADED = True
     cnn_activation_model = keras.Model(
         inputs=model.input,
         outputs=[
@@ -66,15 +90,43 @@ try:
     )
     lstm_sequence_probe.set_weights(source_lstm_layer.get_weights())
 except (FileNotFoundError, OSError, ValueError, KeyError):
-    MODEL_LOADED = False
-    MODEL_METRICS = {'r2': 0, 'mae': 0, 'mape': 0, 'n_samples': 0}
+    NEURAL_MODEL_LOADED = False
+    neural_preprocessor = {}
     cnn_activation_model = None
     lstm_sequence_probe = None
 
+try:
+    price_model = joblib.load(os.path.join(BASE_DIR, 'car_extra_trees.pkl'))
+    PRICE_MODEL_LOADED = True
+except (FileNotFoundError, OSError, ValueError, KeyError):
+    price_model = None
+    PRICE_MODEL_LOADED = False
+
+MODEL_LOADED = PRICE_MODEL_LOADED or NEURAL_MODEL_LOADED
+if not PRICE_MODEL_LOADED and NEURAL_MODEL_LOADED:
+    MODEL_METRICS = NEURAL_MODEL_METRICS
 MODEL_N_FEATURES = (
-    neural_preprocessor.get('base_feature_count', 13) if MODEL_LOADED else 13
+    neural_preprocessor.get('base_feature_count', 13)
+    if NEURAL_MODEL_LOADED
+    else 13
 )
 MODEL_HAS_EXTRA_FEATURES = MODEL_N_FEATURES >= 13
+
+EXTRA_TREES_FEATURE_COLUMNS = [
+    'hang_xe',
+    'ten_xe',
+    'nhien_lieu',
+    'hop_so',
+    'tinh_trang',
+    'xuat_xu',
+    'mau_xe',
+    'nam_san_xuat',
+    'km_da_di',
+    'so_chu_so_huu',
+    'gia_goc_trieu_vnd',
+    'tuoi_xe',
+    'km_per_year',
+]
 
 EV_MODEL_KEYWORDS = [
     'e-tron', ' ev', 'ev ', 'ioniq', 'mach-e', 'lightning', 'bolt',
@@ -182,6 +234,53 @@ def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
         raise ValueError('Số kilomet không hợp lệ.')
     gia_goc = float(GIA_GOC.get(hang_xe, {}).get(ten_xe, 500))
 
+    reference_year = reference_year or NAM_HIEN_TAI
+    tuoi_xe = max(reference_year - nam_san_xuat, 0)
+    km_per_year = km_da_di / (tuoi_xe + 1)
+
+    if PRICE_MODEL_LOADED:
+        extra_trees_input = pd.DataFrame(
+            [{
+                'hang_xe': hang_xe,
+                'ten_xe': ten_xe,
+                'nhien_lieu': nhien_lieu,
+                'hop_so': hop_so,
+                'tinh_trang': tinh_trang,
+                'xuat_xu': xuat_xu,
+                'mau_xe': mau_xe,
+                'nam_san_xuat': nam_san_xuat,
+                'km_da_di': km_da_di,
+                'so_chu_so_huu': so_chu,
+                'gia_goc_trieu_vnd': gia_goc,
+                'tuoi_xe': tuoi_xe,
+                'km_per_year': km_per_year,
+            }],
+            columns=EXTRA_TREES_FEATURE_COLUMNS,
+        )
+        depreciation_ratio = float(
+            np.clip(price_model.predict(extra_trees_input)[0], 0.05, 1.2)
+        )
+        gia_du_doan = round(depreciation_ratio * gia_goc, 2)
+
+        do_tin_cay = 0.0
+        if compute_confidence:
+            preprocessor = price_model.named_steps['preprocessor']
+            regressor = price_model.named_steps['regressor']
+            transformed = preprocessor.transform(extra_trees_input)
+            tree_ratios = np.asarray(
+                [tree.predict(transformed)[0] for tree in regressor.estimators_],
+                dtype=float,
+            )
+            tree_prices = np.clip(tree_ratios, 0.05, 1.2) * gia_goc
+            model_std = float(np.std(tree_prices))
+            test_mae = float(MODEL_METRICS.get('mae', 0))
+            uncertainty = np.sqrt(model_std ** 2 + test_mae ** 2)
+            relative_uncertainty = uncertainty / (gia_du_doan + 1e-6)
+            do_tin_cay = float(
+                round(max(0, min(99, (1 - relative_uncertainty) * 100)), 1)
+            )
+        return gia_du_doan, gia_goc, do_tin_cay
+
     base_features = [
         encode('hang_xe', hang_xe), encode('ten_xe', ten_xe),
         nam_san_xuat, km_da_di,
@@ -191,9 +290,6 @@ def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
     ]
 
     if MODEL_HAS_EXTRA_FEATURES:
-        reference_year = reference_year or NAM_HIEN_TAI
-        tuoi_xe = max(reference_year - nam_san_xuat, 0)
-        km_per_year = km_da_di / (tuoi_xe + 1)
         base_features += [tuoi_xe, km_per_year]
 
     lifecycle = build_lifecycle_sequences(np.array([base_features]))
@@ -885,14 +981,14 @@ def model_visualization_view(request):
         'default_brand': default_brand,
         'default_model': default_model,
         'nam_hien_tai': NAM_HIEN_TAI,
-        'model_metrics': MODEL_METRICS,
+        'model_metrics': NEURAL_MODEL_METRICS,
     }
     return render(request, 'predictor/model_visualization.html', context)
 
 
 @user_passes_test(is_admin_user, login_url='login')
 def model_visualization_data(request):
-    if not MODEL_LOADED:
+    if not NEURAL_MODEL_LOADED:
         return JsonResponse({'error': 'Model chưa sẵn sàng'}, status=503)
 
     try:
@@ -1020,7 +1116,7 @@ def model_visualization_data(request):
                 'matrix': np.round(lstm_matrix, 5).tolist(),
                 'units': [int(value) for value in lstm_units],
             },
-            'metrics': MODEL_METRICS,
+            'metrics': NEURAL_MODEL_METRICS,
         })
     except (TypeError, ValueError) as error:
         return JsonResponse(
