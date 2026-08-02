@@ -1,0 +1,29 @@
+NGUỒN SỬ DỤNG TRONG BỘ TRÌNH CHIẾU
+=====================================
+
+1. Source code và tài liệu nội bộ
+- README.md, README2.md
+- predictor/train_model.py, neural_features.py, views.py, models.py, tests.py
+- templates/predictor/* và static/predictor/*
+- predictor/model_metrics.json và predictor/car_cnn_lstm.keras
+- Báo cáo Word: D:\DuLieuDaiHoc\2026nam3\KI-3\python\BaoCao_PyThon - Copy.doc
+
+2. Dataset
+- predictor/cars_dataset.csv
+- 17.096 bản ghi; 12 cột; dữ liệu thống kê được tính trực tiếp từ tệp này.
+- Project không lưu URL nguồn dataset gốc. prepare_cars_dataset.py chỉ tham chiếu các tệp cục bộ cars_dataset.csv, car_price_vietnam.csv và Car Price.csv.
+
+3. Ảnh giao diện do người dùng cung cấp
+- home: D:\DuLieuDaiHoc\2026nam3\KI-3\python\anh\home.png
+- compare: D:\DuLieuDaiHoc\2026nam3\KI-3\python\anh\sosanh.png
+- statistics: D:\DuLieuDaiHoc\2026nam3\KI-3\python\anh\thongke.png
+- history: D:\DuLieuDaiHoc\2026nam3\KI-3\python\anh\lichsu.png
+- model: D:\DuLieuDaiHoc\2026nam3\KI-3\python\anh\mohinh.png
+
+4. Ảnh Internet
+- Không sử dụng ảnh Internet.
+- Hình ô tô, AI, sơ đồ và biểu đồ trong slide được tự vẽ bằng Python/Pillow hoặc PowerPoint shapes.
+
+5. Lưu ý kiểm chứng
+- Chỉ số R², MAE, MAPE, số mẫu và epoch lấy nguyên từ predictor/model_metrics.json.
+- MSE, RMSE và dữ liệu y_true/y_pred theo từng mẫu không có trong artifact hiện hành nên không được tự tạo.
