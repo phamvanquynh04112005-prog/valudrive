@@ -1,9 +1,78 @@
 import numpy as np
+import pandas as pd
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from .neural_features import build_lifecycle_sequences
+from .prepare_cars_dataset import (
+    PRICE_SOURCE_COLUMN,
+    PRICE_SOURCE_ESTIMATED,
+    mark_price_source,
+    remove_future_vehicles,
+)
+from .train_extra_trees import build_group_split, build_temporal_split
+
+
+class PriceDataAuditTests(SimpleTestCase):
+    def test_marks_legacy_estimated_prices_and_removes_future_years(self):
+        dataframe = pd.DataFrame(
+            {
+                'nam_san_xuat': [2025, 2026, 2027],
+                'gia_ban_trieu_vnd': [300, 400, 500],
+            }
+        )
+
+        marked = mark_price_source(dataframe)
+        filtered = remove_future_vehicles(marked, current_year=2026)
+
+        self.assertEqual(
+            set(filtered[PRICE_SOURCE_COLUMN]),
+            {PRICE_SOURCE_ESTIMATED},
+        )
+        self.assertEqual(filtered['nam_san_xuat'].tolist(), [2025, 2026])
+
+    def test_temporal_and_make_model_splits_do_not_leak(self):
+        rows = []
+        for year in (2024, 2025, 2026):
+            for model_index in range(10):
+                rows.append(
+                    {
+                        'nam_san_xuat': year,
+                        'hang_xe': f'Hang {model_index % 3}',
+                        'ten_xe': f'Dong {model_index}',
+                        'vehicle_group': f'Hang {model_index % 3}|Dong {model_index}',
+                        'target_ratio': 0.5,
+                    }
+                )
+        dataframe = pd.DataFrame(rows)
+        for column in (
+            'nhien_lieu', 'hop_so', 'tinh_trang', 'xuat_xu', 'mau_xe'
+        ):
+            dataframe[column] = 'mau'
+        for column in (
+            'km_da_di', 'so_chu_so_huu', 'gia_goc_trieu_vnd',
+            'tuoi_xe', 'km_per_year'
+        ):
+            dataframe[column] = 1
+
+        train_index, validation_index, test_index = build_temporal_split(
+            dataframe,
+            current_year=2026,
+        )
+        self.assertLess(
+            dataframe.iloc[train_index]['nam_san_xuat'].max(),
+            dataframe.iloc[validation_index]['nam_san_xuat'].min(),
+        )
+        self.assertLess(
+            dataframe.iloc[validation_index]['nam_san_xuat'].max(),
+            dataframe.iloc[test_index]['nam_san_xuat'].min(),
+        )
+
+        train_index, _, test_index = build_group_split(dataframe)
+        train_groups = set(dataframe.iloc[train_index]['vehicle_group'])
+        test_groups = set(dataframe.iloc[test_index]['vehicle_group'])
+        self.assertTrue(train_groups.isdisjoint(test_groups))
 
 
 class LifecycleSequenceTests(SimpleTestCase):
@@ -46,9 +115,11 @@ class LifecycleSequenceTests(SimpleTestCase):
             build_lifecycle_sequences(np.zeros(12, dtype=np.float32))
 
 
-class NeuralPredictionIntegrationTests(TestCase):
-    def test_prediction_endpoint_uses_neural_model(self):
+class ExtraTreesPredictionIntegrationTests(TestCase):
+    def test_prediction_endpoint_uses_extra_trees_without_changing_payload(self):
         from . import views
+
+        self.assertTrue(views.PRICE_MODEL_LOADED)
 
         brand = next(iter(views.HANG_XE_DATA))
         car = views.HANG_XE_DATA[brand][0]

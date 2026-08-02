@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -7,8 +8,11 @@ import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent
 INR_TO_MILLION_VND = 0.0003
-CURRENT_YEAR = 2026
-OUTPUT_COLUMNS = [
+CURRENT_YEAR = datetime.now().year
+PRICE_SOURCE_COLUMN = "nguon_gia"
+PRICE_SOURCE_REAL = "gia_giao_dich_thuc"
+PRICE_SOURCE_ESTIMATED = "gia_uoc_luong"
+BASE_OUTPUT_COLUMNS = [
     "hang_xe",
     "ten_xe",
     "nam_san_xuat",
@@ -22,6 +26,7 @@ OUTPUT_COLUMNS = [
     "gia_goc_trieu_vnd",
     "gia_ban_trieu_vnd",
 ]
+OUTPUT_COLUMNS = BASE_OUTPUT_COLUMNS + [PRICE_SOURCE_COLUMN]
 
 
 def read_csv(path, **kwargs):
@@ -31,6 +36,41 @@ def read_csv(path, **kwargs):
         except UnicodeDecodeError:
             continue
     return pd.read_csv(path, encoding="latin1", **kwargs)
+
+
+def mark_price_source(dataframe, default=PRICE_SOURCE_ESTIMATED):
+    """Keep explicit provenance and never present an estimated label as real."""
+    dataframe = dataframe.copy()
+    if PRICE_SOURCE_COLUMN not in dataframe.columns:
+        dataframe[PRICE_SOURCE_COLUMN] = default
+
+    allowed_sources = {PRICE_SOURCE_REAL, PRICE_SOURCE_ESTIMATED}
+    dataframe[PRICE_SOURCE_COLUMN] = (
+        dataframe[PRICE_SOURCE_COLUMN].astype("string").str.strip()
+    )
+    invalid_source = ~dataframe[PRICE_SOURCE_COLUMN].isin(allowed_sources)
+    if invalid_source.any():
+        dataframe.loc[invalid_source, PRICE_SOURCE_COLUMN] = default
+    return dataframe
+
+
+def remove_future_vehicles(dataframe, current_year=CURRENT_YEAR):
+    """Remove rows whose manufacturing year is later than the training year."""
+    dataframe = dataframe.copy()
+    dataframe["nam_san_xuat"] = pd.to_numeric(
+        dataframe["nam_san_xuat"], errors="coerce"
+    )
+    invalid_year = dataframe["nam_san_xuat"].isna()
+    future_year = dataframe["nam_san_xuat"] > current_year
+    removed_count = int((invalid_year | future_year).sum())
+    if removed_count:
+        print(
+            f"Removing {removed_count} rows with invalid/future manufacturing years "
+            f"(training year: {current_year})"
+        )
+    dataframe = dataframe.loc[~invalid_year & ~future_year].copy()
+    dataframe["nam_san_xuat"] = dataframe["nam_san_xuat"].astype(int)
+    return dataframe
 
 
 def norm_text(value):
@@ -172,11 +212,18 @@ def estimate_prices(row, maps):
 
 
 def main():
-    cars = read_csv(BASE_DIR / "cars_dataset.csv")
-    vietnam = read_csv(BASE_DIR / "car_price_vietnam.csv")
+    cars_path = BASE_DIR / "cars_dataset.csv"
+    vietnam_path = BASE_DIR / "car_price_vietnam.csv"
+    india_path = BASE_DIR / "Car Price.csv"
+    cars = read_csv(cars_path)
 
-    if list(cars.columns) != OUTPUT_COLUMNS:
-        india = read_csv(BASE_DIR / "Car Price.csv")
+    if not set(BASE_OUTPUT_COLUMNS).issubset(cars.columns):
+        if not vietnam_path.exists() or not india_path.exists():
+            raise FileNotFoundError(
+                "Raw conversion requires car_price_vietnam.csv and Car Price.csv"
+            )
+        vietnam = read_csv(vietnam_path)
+        india = read_csv(india_path)
 
         cars = cars.dropna(subset=["year", "make", "model"]).copy()
         cars["year"] = pd.to_numeric(cars["year"], errors="coerce")
@@ -206,34 +253,54 @@ def main():
                 OUTPUT_COLUMNS[9]: cars["exteriorColor"].map(map_color),
                 OUTPUT_COLUMNS[10]: prices["gia_goc_trieu_vnd"],
                 OUTPUT_COLUMNS[11]: prices["gia_ban_trieu_vnd"],
+                PRICE_SOURCE_COLUMN: PRICE_SOURCE_ESTIMATED,
             }
         )
 
         cars = cars.dropna()
-
-    vietnam = vietnam.copy()
-    vietnam = vietnam.loc[:, OUTPUT_COLUMNS].dropna(subset=["hang_xe", "ten_xe"])
-    vietnam["hang_xe"] = vietnam["hang_xe"].astype(str).str.strip()
-    vietnam["ten_xe"] = vietnam["ten_xe"].astype(str).str.strip()
-    vietnam["pair"] = list(zip(vietnam["hang_xe"], vietnam["ten_xe"]))
-
-    existing_pairs = set(
-        zip(cars["hang_xe"].astype(str).str.strip(), cars["ten_xe"].astype(str).str.strip())
-    )
-    missing_rows = vietnam[~vietnam["pair"].isin(existing_pairs)].drop(columns=["pair"])
-
-    if not missing_rows.empty:
-        print(f"Appending {len(missing_rows)} missing rows from car_price_vietnam.csv")
-        cars = pd.concat([cars, missing_rows], ignore_index=True, sort=False)
-        cars = cars.drop_duplicates().reset_index(drop=True)
-    elif list(cars.columns) != OUTPUT_COLUMNS:
-        # Only write transformed data when it has been rebuilt from the source dataset.
-        pass
     else:
-        print("cars_dataset.csv already contains all brand/model pairs from car_price_vietnam.csv")
+        cars = mark_price_source(cars)
+        cars = cars.loc[:, OUTPUT_COLUMNS]
 
-    cars.to_csv(BASE_DIR / "cars_dataset.csv", index=False, encoding="utf-8-sig")
+    if vietnam_path.exists():
+        vietnam = mark_price_source(read_csv(vietnam_path))
+        vietnam = vietnam.loc[:, OUTPUT_COLUMNS].dropna(
+            subset=["hang_xe", "ten_xe"]
+        )
+        vietnam["hang_xe"] = vietnam["hang_xe"].astype(str).str.strip()
+        vietnam["ten_xe"] = vietnam["ten_xe"].astype(str).str.strip()
+        vietnam["pair"] = list(zip(vietnam["hang_xe"], vietnam["ten_xe"]))
+
+        existing_pairs = set(
+            zip(
+                cars["hang_xe"].astype(str).str.strip(),
+                cars["ten_xe"].astype(str).str.strip(),
+            )
+        )
+        missing_rows = vietnam[~vietnam["pair"].isin(existing_pairs)].drop(
+            columns=["pair"]
+        )
+
+        if not missing_rows.empty:
+            print(
+                f"Appending {len(missing_rows)} missing rows from "
+                "car_price_vietnam.csv"
+            )
+            cars = pd.concat([cars, missing_rows], ignore_index=True, sort=False)
+            cars = cars.drop_duplicates().reset_index(drop=True)
+        else:
+            print(
+                "cars_dataset.csv already contains all brand/model pairs from "
+                "car_price_vietnam.csv"
+            )
+
+    cars = mark_price_source(cars)
+    cars = remove_future_vehicles(cars)
+    cars = cars.loc[:, OUTPUT_COLUMNS].drop_duplicates().reset_index(drop=True)
+    cars.to_csv(cars_path, index=False, encoding="utf-8-sig")
+    source_counts = cars[PRICE_SOURCE_COLUMN].value_counts().to_dict()
     print(f"Wrote {len(cars)} rows and {len(cars.columns)} columns to cars_dataset.csv")
+    print(f"Price source counts: {source_counts}")
 
 
 if __name__ == "__main__":
