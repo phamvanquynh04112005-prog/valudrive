@@ -1,0 +1,7 @@
+{
+  "model": "TF-IDF character n-grams + Logistic Regression",
+  "samples": 80,
+  "holdout_samples": 20,
+  "holdout_accuracy": 75.0,
+  "scope": "Mô hình demo trên tập câu tiếng Việt nhỏ; không đại diện mọi cách diễn đạt."
+}

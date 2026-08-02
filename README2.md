@@ -483,3 +483,22 @@ cầu dự đoán sử dụng lại các đối tượng này, không train lạ
 
 Việc nêu rõ các giới hạn không làm giảm giá trị dự án. Nó cho thấy mô hình đã được áp
 dụng đúng phạm vi và có hướng phát triển rõ ràng.
+
+## 16. Các chức năng mở rộng sử dụng kết quả AI
+
+Model CNN + LSTM vẫn là model định giá chính. Các chức năng mới sử dụng lại hàm dự
+đoán chung, không huấn luyện lại model khi người dùng thao tác:
+
+- **Marketplace:** người bán nhập thông số và ảnh xe. Backend tính lại giá AI, lưu
+  giá gợi ý cùng độ tin cậy và so sánh với giá người bán đặt ra.
+- **So sánh thị trường:** đặt giá AI cạnh giá trung bình của tin marketplace, ảnh
+  chụp nguồn công khai trong 30 ngày và giá xe mới tham chiếu.
+- **TCO:** gọi model cho trạng thái hiện tại và trạng thái giả định sau 3–5 năm để
+  ước tính phần khấu hao; sau đó cộng nhiên liệu/điện và bảo dưỡng.
+- **NLP review:** đây là model thứ hai, độc lập với CNN + LSTM. Pipeline TF-IDF +
+  Logistic Regression phân loại nội dung đánh giá tích cực hoặc tiêu cực. Mức hài
+  lòng của dòng xe là tỷ lệ review được NLP xếp tích cực.
+
+NLP hiện được train trên 80 câu tiếng Việt có nhãn và đạt 75% accuracy trên holdout
+20 câu. Chỉ số này chỉ dùng để mô tả phiên bản demo; cần corpus review thật lớn hơn
+trước khi sử dụng cho quyết định kinh doanh.

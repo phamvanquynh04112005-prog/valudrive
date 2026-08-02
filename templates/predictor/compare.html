@@ -260,10 +260,15 @@ function renderCompare(results) {
 
   const cards = results.map((d, i) => {
     const cls = i === 0 ? 'xe1' : 'xe2';
+    const market = d.thi_truong || {};
+    const marketValue = market.available
+      ? `${fmtNum(market.average)} triệu (${market.count} tin)`
+      : 'Chưa có dữ liệu phù hợp';
     const rows = [
       ['Giá dự đoán', `${fmtNum(d.gia_du_doan)} triệu`, 'var(--primary)'],
+      ['Giá thị trường', marketValue, market.available ? 'var(--success)' : 'var(--muted)'],
+      ['Giá xe mới tham chiếu', `${fmtNum(d.gia_xe_moi_tham_chieu)} triệu`, ''],
       ['Khoảng giá', `${fmtNum(d.gia_min)} – ${fmtNum(d.gia_max)} tr`, ''],
-      ['Giá gốc', `${fmtNum(d.gia_goc)} triệu`, ''],
       ['Khấu hao', `${d.ty_le_khau_hao}%`, 'var(--danger)'],
       ['Độ tin cậy AI', `${d.do_tin_cay}%`, 'var(--success)'],
     ];
@@ -284,6 +289,7 @@ function renderCompare(results) {
               <div style="height:100%;width:${d.do_tin_cay}%;background:var(--primary);border-radius:4px;transition:width 1s"></div>
             </div>
           </div>
+          <div style="font-size:10px;color:var(--muted);margin-top:10px;line-height:1.5">Nguồn thị trường: ${market.source || 'Chưa có'}${market.updated_at ? ` · cập nhật ${new Date(market.updated_at).toLocaleString('vi-VN')}` : ''}</div>
         </div>
       </div>`;
   });

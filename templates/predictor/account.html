@@ -1,0 +1,71 @@
+{% extends 'predictor/base.html' %}
+{% block title %}Tài khoản của tôi – ValuDrive AI{% endblock %}
+
+{% block extra_css %}
+<style>
+.account-wrap{max-width:1180px;margin:0 auto;padding:40px 24px 64px}
+.account-head{display:flex;justify-content:space-between;gap:24px;align-items:flex-end;margin-bottom:24px}
+.account-head h1{font-size:30px;margin-bottom:6px}.account-head p{color:var(--muted);font-size:14px}
+.account-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}
+.account-stat{background:#fff;border:1px solid var(--border);border-radius:8px;padding:18px}
+.account-stat i{color:var(--primary)}.account-stat strong{display:block;font-size:26px;margin:10px 0 2px}.account-stat span{font-size:12px;color:var(--muted)}
+.account-grid{display:grid;grid-template-columns:340px 1fr;gap:20px}
+.account-panel{background:#fff;border:1px solid var(--border);border-radius:8px;padding:22px}
+.account-panel h2{font-size:17px;margin-bottom:18px}.profile-form{display:grid;gap:13px}
+.profile-form label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase}
+.profile-form input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:6px;margin-top:5px}
+.account-list{display:grid;gap:10px}.account-listing{border:1px solid var(--border);border-radius:7px;padding:14px;display:flex;justify-content:space-between;gap:16px}
+.account-listing strong{font-size:14px}.account-listing p{font-size:12px;color:var(--muted);margin-top:4px}
+@media(max-width:800px){.account-stats{grid-template-columns:repeat(2,1fr)}.account-grid{grid-template-columns:1fr}.account-head{align-items:flex-start;flex-direction:column}}
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="account-wrap">
+  <header class="account-head">
+    <div><h1>Tài khoản của tôi</h1><p>Quản lý hồ sơ, dự đoán và các xe đang đăng bán.</p></div>
+    <a href="{% url 'listing_create' %}" class="nav-cta"><i class="fa-solid fa-plus"></i> Đăng bán xe</a>
+  </header>
+
+  <section class="account-stats">
+    <div class="account-stat"><i class="fa-solid fa-wand-magic-sparkles"></i><strong>{{ prediction_count }}</strong><span>Lượt định giá</span></div>
+    <div class="account-stat"><i class="fa-solid fa-car"></i><strong>{{ listing_count }}</strong><span>Tổng tin đăng</span></div>
+    <div class="account-stat"><i class="fa-solid fa-signal"></i><strong>{{ active_listing_count }}</strong><span>Tin đang bán</span></div>
+    <div class="account-stat"><i class="fa-solid fa-message"></i><strong>{{ review_count }}</strong><span>Đánh giá đã viết</span></div>
+  </section>
+
+  <div class="account-grid">
+    <section class="account-panel">
+      <h2>Thông tin cá nhân</h2>
+      <form method="post" class="profile-form">
+        {% csrf_token %}
+        <label>Tên đăng nhập<input value="{{ request.user.username }}" disabled></label>
+        <label>Họ<input name="last_name" value="{{ request.user.last_name }}"></label>
+        <label>Tên<input name="first_name" value="{{ request.user.first_name }}"></label>
+        <label>Email<input type="email" name="email" value="{{ request.user.email }}"></label>
+        <button class="btn-submit" type="submit" style="margin-top:4px">Lưu thay đổi</button>
+      </form>
+    </section>
+
+    <section class="account-panel">
+      <h2>Xe của tôi trên marketplace</h2>
+      <div class="account-list">
+        {% for listing in user_listings %}
+        <article class="account-listing">
+          <div>
+            <strong>{{ listing.hang_xe }} {{ listing.ten_xe }} · {{ listing.nam_san_xuat }}</strong>
+            <p>{{ listing.gia_rao|floatformat:0 }} triệu · AI {{ listing.gia_ai_goi_y|floatformat:0 }} triệu · {{ listing.get_trang_thai_display }}</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <a href="{% url 'listing_detail' listing.id %}" title="Xem tin"><i class="fa-solid fa-eye"></i></a>
+            <a href="{% url 'listing_edit' listing.id %}" title="Sửa tin"><i class="fa-solid fa-pen"></i></a>
+          </div>
+        </article>
+        {% empty %}
+        <div style="padding:30px;text-align:center;color:var(--muted)">Bạn chưa đăng bán xe nào.</div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</main>
+{% endblock %}

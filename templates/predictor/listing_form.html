@@ -1,0 +1,80 @@
+{% extends 'predictor/base.html' %}
+{% block title %}{{ page_title }} – ValuDrive AI{% endblock %}
+{% block nav_marketplace %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.sell-wrap{max-width:980px;margin:0 auto;padding:38px 24px 68px}.sell-head{margin-bottom:22px}.sell-head h1{font-size:30px;margin-bottom:6px}.sell-head p{color:var(--muted);font-size:14px}
+.sell-layout{display:grid;grid-template-columns:1fr 280px;gap:18px}.sell-form,.ai-advice{background:#fff;border:1px solid var(--border);border-radius:8px;padding:22px}.sell-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.sell-field{display:grid;gap:5px}.sell-field.full{grid-column:1/-1}.sell-field label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase}.sell-field input,.sell-field select,.sell-field textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:#fff}.sell-field textarea{resize:vertical}
+.field-errors{font-size:11px;color:var(--danger)}.ai-advice{height:max-content;position:sticky;top:86px}.ai-advice h2{font-size:16px;margin-bottom:12px}.ai-price-big{font-size:28px;font-weight:800;color:var(--primary);margin:14px 0 3px}.ai-note{font-size:12px;color:var(--muted);line-height:1.55}.suggest-button{width:100%;margin-top:14px;padding:10px;border:1px solid var(--primary);color:var(--primary);background:#eff6ff;border-radius:6px;font-weight:700;cursor:pointer}
+@media(max-width:760px){.sell-layout{grid-template-columns:1fr}.sell-grid{grid-template-columns:1fr}.sell-field.full{grid-column:auto}.ai-advice{position:static}}
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="sell-wrap">
+  <header class="sell-head"><div class="section-tag">Marketplace</div><h1>{{ page_title }}</h1><p>AI kiểm tra thông số và đề xuất khoảng giá trước khi tin được công khai.</p></header>
+  <form method="post" enctype="multipart/form-data" id="listingForm" class="sell-layout">
+    {% csrf_token %}
+    <section class="sell-form">
+      {% if form.non_field_errors %}<div class="field-errors" style="margin-bottom:14px">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="sell-grid">
+        <div class="sell-field full"><label>Tiêu đề tin</label>{{ form.tieu_de }}<span class="field-errors">{{ form.tieu_de.errors }}</span></div>
+        <div class="sell-field"><label>Hãng xe</label><select name="hang_xe" id="listingBrand" required><option value="">-- Chọn hãng --</option>{% for hang in hang_xe_list %}<option value="{{ hang }}">{{ hang }}</option>{% endfor %}</select></div>
+        <div class="sell-field"><label>Dòng xe</label><select name="ten_xe" id="listingModel" required><option value="">-- Chọn hãng trước --</option></select></div>
+        <div class="sell-field"><label>Năm sản xuất</label><select name="nam_san_xuat" id="listingYear" required><option value="">-- Chọn dòng xe trước --</option></select></div>
+        <div class="sell-field"><label>Số km đã đi</label>{{ form.km_da_di }}<span class="field-errors">{{ form.km_da_di.errors }}</span></div>
+        <div class="sell-field"><label>Nhiên liệu</label><select name="nhien_lieu" id="listingFuel"></select></div>
+        <div class="sell-field"><label>Hộp số</label><select name="hop_so" id="listingTransmission"></select></div>
+        <div class="sell-field"><label>Tình trạng</label><select name="tinh_trang" id="listingCondition">{% for value in tinh_trang_list %}<option>{{ value }}</option>{% endfor %}</select></div>
+        <div class="sell-field"><label>Số chủ sở hữu</label>{{ form.so_chu_so_huu }}</div>
+        <div class="sell-field"><label>Xuất xứ</label><select name="xuat_xu" id="listingOrigin">{% for value in xuat_xu_list %}<option>{{ value }}</option>{% endfor %}</select></div>
+        <div class="sell-field"><label>Màu xe</label><select name="mau_xe" id="listingColor">{% for value in mau_xe_list %}<option>{{ value }}</option>{% endfor %}</select></div>
+        <div class="sell-field"><label>Giá muốn bán (triệu)</label>{{ form.gia_rao }}<span class="field-errors">{{ form.gia_rao.errors }}</span></div>
+        <div class="sell-field"><label>Trạng thái tin</label>{{ form.trang_thai }}</div>
+        <div class="sell-field"><label>Khu vực</label>{{ form.khu_vuc }}</div>
+        <div class="sell-field"><label>Số điện thoại</label>{{ form.so_dien_thoai }}</div>
+        <div class="sell-field full"><label>Mô tả</label>{{ form.mo_ta }}</div>
+        <div class="sell-field full"><label>Ảnh xe</label>{{ form.hinh_anh }}<span class="field-errors">{{ form.hinh_anh.errors }}</span></div>
+      </div>
+      <button class="btn-submit" type="submit"><i class="fa-solid fa-paper-plane"></i> Lưu và đăng tin</button>
+    </section>
+    <aside class="ai-advice">
+      <h2><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary)"></i> AI gợi ý giá</h2>
+      <p class="ai-note">Điền đủ thông số rồi bấm phân tích. Giá chính thức sẽ được backend tính lại khi đăng.</p>
+      <div class="ai-price-big" id="listingAiPrice">--</div><div class="ai-note" id="listingAiRange">Chưa có kết quả</div>
+      <button type="button" class="suggest-button" id="suggestPrice"><i class="fa-solid fa-microchip"></i> Phân tích giá</button>
+    </aside>
+  </form>
+</main>
+{{ form.hang_xe.value|default:''|json_script:'initial-brand' }}
+{{ form.ten_xe.value|default:''|json_script:'initial-model' }}
+{{ form.nam_san_xuat.value|default:''|json_script:'initial-year' }}
+{{ form.nhien_lieu.value|default:''|json_script:'initial-fuel' }}
+{{ form.hop_so.value|default:''|json_script:'initial-transmission' }}
+{{ form.tinh_trang.value|default:''|json_script:'initial-condition' }}
+{{ form.xuat_xu.value|default:''|json_script:'initial-origin' }}
+{{ form.mau_xe.value|default:''|json_script:'initial-color' }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const LISTING_BRANDS = JSON.parse('{{ hang_xe_data|escapejs }}');
+const LISTING_YEARS = JSON.parse('{{ nam_sx_data|escapejs }}');
+const LISTING_SPECS = JSON.parse('{{ car_specs_data|escapejs }}');
+const CURRENT_YEAR = Number('{{ nam_hien_tai }}');
+const initial = ['brand','model','year','fuel','transmission','condition','origin','color'].reduce((result, key) => { result[key] = JSON.parse(document.getElementById(`initial-${key}`).textContent); return result; }, {});
+const brand = document.getElementById('listingBrand'), model = document.getElementById('listingModel'), year = document.getElementById('listingYear');
+function options(target, values, selected=''){target.innerHTML=values.map(v=>`<option value="${v}" ${String(v)===String(selected)?'selected':''}>${v}</option>`).join('')}
+function updateModels(selected=''){options(model, [''].concat(LISTING_BRANDS[brand.value]||[]), selected); model.options[0].text='-- Chọn dòng --'; updateSpecs()}
+function updateYears(selected=''){const first=LISTING_YEARS[brand.value]?.[model.value]; const values=[]; if(first){for(let value=CURRENT_YEAR;value>=first;value--)values.push(value)} options(year, [''].concat(values), selected); year.options[0].text='-- Chọn năm --'}
+function updateSpecs(fuel=initial.fuel, transmission=initial.transmission){const spec=LISTING_SPECS[brand.value]?.[model.value]||{}; options(document.getElementById('listingFuel'),spec.nhien_lieu||['Xăng'],fuel); options(document.getElementById('listingTransmission'),spec.hop_so||['Tự động'],transmission)}
+brand.addEventListener('change',()=>{updateModels();updateYears()}); model.addEventListener('change',()=>{updateYears();updateSpecs()});
+if(initial.brand){brand.value=initial.brand;updateModels(initial.model);updateYears(initial.year);updateSpecs(initial.fuel,initial.transmission)}
+if(initial.condition)document.getElementById('listingCondition').value=initial.condition;
+if(initial.origin)document.getElementById('listingOrigin').value=initial.origin;
+if(initial.color)document.getElementById('listingColor').value=initial.color;
+document.getElementById('suggestPrice').addEventListener('click',async()=>{const form=document.getElementById('listingForm');const data=new FormData(form);showLoading();try{const response=await fetch('{% url "listing_ai_suggestion" %}',{method:'POST',body:data});const result=await response.json();hideLoading();if(!response.ok)throw new Error(result.error||'Không thể định giá');document.getElementById('listingAiPrice').textContent=`${fmtNum(result.gia_ai_goi_y)} triệu`;document.getElementById('listingAiRange').textContent=`Khoảng hợp lý ${fmtNum(result.gia_rao_min)} – ${fmtNum(result.gia_rao_max)} triệu · Tin cậy ${result.do_tin_cay}%`;if(!form.elements.gia_rao.value)form.elements.gia_rao.value=Math.round(result.gia_ai_goi_y)}catch(error){hideLoading();showToast(error.message,'error')}});
+</script>
+{% endblock %}

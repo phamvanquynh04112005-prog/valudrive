@@ -2,6 +2,15 @@
 {% block title %}ValuDrive AI – Dự đoán giá xe ô tô cũ Việt Nam{% endblock %}
 {% block nav_home %}active{% endblock %}
 
+{% block extra_css %}
+<style>
+.tco-panel{background:#fff;border:1px solid var(--border);border-radius:8px;margin-top:20px;padding:20px}.tco-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.tco-head h3{font-size:17px;margin-bottom:5px}.tco-head p{font-size:12px;color:var(--muted)}
+.tco-controls{display:grid;grid-template-columns:150px 180px 180px auto;gap:10px;margin:18px 0}.tco-controls label{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase}.tco-controls select,.tco-controls input{width:100%;padding:9px;border:1px solid var(--border);border-radius:6px;margin-top:5px}.tco-controls button{align-self:end;padding:10px 14px;background:var(--primary);color:#fff;border:0;border-radius:6px;font-weight:700;cursor:pointer}
+.tco-result{display:none;grid-template-columns:repeat(4,1fr);gap:10px}.tco-result.show{display:grid}.tco-item{background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:13px}.tco-item span{font-size:10px;color:var(--muted);text-transform:uppercase}.tco-item strong{display:block;font-size:19px;margin-top:5px}.tco-item.total{background:#eff6ff;border-color:#bfdbfe}.tco-assumptions{display:none;margin-top:12px;font-size:11px;color:var(--muted);line-height:1.6}.tco-assumptions.show{display:block}
+@media(max-width:760px){.tco-controls{grid-template-columns:1fr 1fr}.tco-result{grid-template-columns:1fr 1fr}.tco-head{flex-direction:column}}@media(max-width:460px){.tco-controls,.tco-result{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+
 {% block content %}
 <!-- HERO -->
 <section class="hero">
@@ -161,6 +170,16 @@
       <div style="font-size:14px;font-weight:600;margin-bottom:14px;color:var(--text)"><i class="fa-solid fa-circle-info" style="color:var(--primary);margin-right:6px"></i>Phân tích chi tiết</div>
       <div id="analysisGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px"></div>
     </div>
+    <section class="tco-panel" id="tcoPanel">
+      <header class="tco-head"><div><h3><i class="fa-solid fa-road" style="color:var(--primary)"></i> Tổng chi phí sở hữu dự kiến</h3><p>Ước tính khấu hao bằng AI cùng chi phí năng lượng và bảo dưỡng trong 3–5 năm.</p></div><span class="badge badge-blue">TCO Estimate</span></header>
+      <form class="tco-controls" id="tcoForm">
+        <label>Thời gian<select name="horizon"><option value="3">3 năm</option><option value="5">5 năm</option></select></label>
+        <label>Km mỗi năm<input type="number" name="annual_km" value="15000" min="0" max="100000"></label>
+        <label>Giá năng lượng<input type="number" name="energy_price" id="energyPrice" value="25000" min="0"><small id="energyUnit">VNĐ/lít</small></label>
+        <button type="submit"><i class="fa-solid fa-calculator"></i> Ước tính TCO</button>
+      </form>
+      <div class="tco-result" id="tcoResult"></div><p class="tco-assumptions" id="tcoAssumptions"></p>
+    </section>
   </div>
 </div>
 
@@ -303,6 +322,7 @@ const GIA_GOC  = JSON.parse('{{ gia_goc_data|default:"{}"|escapejs }}');
 const NAM_SX_DATA = JSON.parse('{{ nam_sx_data|default:"{}"|escapejs }}');
 const CAR_SPECS_DATA = JSON.parse('{{ car_specs_data|default:"{}"|escapejs }}');
 const NAM_HIEN_TAI = Number('{{ nam_hien_tai|default:"0" }}');
+let hasPrediction = false;
 
 function setSelectOptions(selectId, values, fallbackValues) {
   const sel = document.getElementById(selectId);
@@ -314,6 +334,7 @@ function updateCarSpecs(hang, ten) {
   const spec = hang && ten && CAR_SPECS_DATA[hang] ? CAR_SPECS_DATA[hang][ten] : null;
   setSelectOptions('nhienLieu', spec ? spec.nhien_lieu : null, ['Xăng', 'Dầu', 'Điện', 'Hybrid']);
   setSelectOptions('hopSo', spec ? spec.hop_so : null, ['Tự động', 'Số sàn', 'CVT']);
+  document.getElementById('nhienLieu').dispatchEvent(new Event('change'));
 }
 
 // Dropdown động
@@ -413,6 +434,7 @@ function validateForm() {
 }
 
 function showResult(d) {
+  hasPrediction = true;
   document.getElementById('resultSection').classList.add('show');
   document.getElementById('resultTitle').textContent = `${d.hang_xe} ${d.ten_xe} (${d.nam_san_xuat})`;
   document.getElementById('resultSub').textContent = `Km đã đi: ${fmtNum(d.km_da_di)} km`;
@@ -440,5 +462,36 @@ function showResult(d) {
 
   document.getElementById('resultSection').scrollIntoView({behavior:'smooth', block:'start'});
 }
+
+document.getElementById('nhienLieu').addEventListener('change', function() {
+  const isElectric = this.value === 'Điện';
+  document.getElementById('energyPrice').value = isElectric ? 3500 : this.value === 'Dầu' ? 22000 : 25000;
+  document.getElementById('energyUnit').textContent = isElectric ? 'VNĐ/kWh' : 'VNĐ/lít';
+});
+
+document.getElementById('tcoForm').addEventListener('submit', async function(event) {
+  event.preventDefault();
+  if (!hasPrediction) return showToast('Hãy dự đoán giá xe trước.', 'error');
+  const data = new FormData(document.getElementById('predictForm'));
+  new FormData(this).forEach((value, key) => data.set(key, value));
+  showLoading();
+  try {
+    const response = await fetch('{% url "tco_estimate" %}', {method:'POST', body:data});
+    const result = await response.json();
+    hideLoading();
+    if (!response.ok) throw new Error(result.error || 'Không thể tính TCO');
+    const items = [
+      ['Khấu hao dự kiến', result.depreciation_cost],
+      ['Nhiên liệu / điện', result.fuel_cost],
+      ['Bảo dưỡng', result.maintenance_cost],
+      [`Tổng ${result.horizon} năm`, result.total_cost],
+    ];
+    document.getElementById('tcoResult').innerHTML = items.map((item, index) => `<div class="tco-item ${index===3?'total':''}"><span>${item[0]}</span><strong>${fmtNum(item[1])} triệu</strong></div>`).join('');
+    document.getElementById('tcoResult').classList.add('show');
+    const assumptions = result.assumptions;
+    document.getElementById('tcoAssumptions').textContent = `Giả định: ${fmtNum(result.annual_km)} km/năm · tiêu hao ${assumptions.consumption} ${assumptions.energy_unit}/100 km · giá năng lượng ${fmtNum(assumptions.energy_price)} VNĐ/${assumptions.energy_unit} · bảo dưỡng ${assumptions.maintenance_rate}% giá xe/năm · giá trị xe sau ${result.horizon} năm khoảng ${fmtNum(result.future_price)} triệu.`;
+    document.getElementById('tcoAssumptions').classList.add('show');
+  } catch (error) { hideLoading(); showToast(error.message, 'error'); }
+});
 </script>
 {% endblock %}
