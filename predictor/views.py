@@ -10,18 +10,21 @@ import joblib
 import numpy as np
 import tensorflow as tf
 from tensorflow import keras
-from datetime import datetime
+from datetime import datetime, timedelta
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
-from django.shortcuts import redirect, render
-from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_POST
-from django.db.models import Count, Avg, Min, Max
-from .models import LichSuDuDoan
+from django.db.models import Count, Avg, Min, Max, Q
+from django.utils import timezone
+from .forms import DanhGiaXeForm, TinDangXeForm
+from .models import DanhGiaXe, GiaThiTruong, LichSuDuDoan, TinDangXe
 from .nam_ra_mat import NAM_RA_MAT, get_nam_options
 from .neural_features import build_lifecycle_sequences, scale_lifecycle_sequences
+from .sentiment import SENTIMENT_METRICS, analyze_sentiment
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NAM_HIEN_TAI = datetime.now().year
@@ -166,7 +169,17 @@ def encode(col, val):
 
 
 def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
-               hop_so, tinh_trang, so_chu, xuat_xu, mau_xe):
+               hop_so, tinh_trang, so_chu, xuat_xu, mau_xe,
+               reference_year=None, compute_confidence=True):
+    if hang_xe not in HANG_XE_DATA or ten_xe not in HANG_XE_DATA[hang_xe]:
+        raise ValueError('Hãng xe hoặc dòng xe không tồn tại trong dữ liệu.')
+    minimum_year = NAM_SX_DATA.get(hang_xe, {}).get(ten_xe, 1990)
+    if nam_san_xuat < minimum_year or nam_san_xuat > NAM_HIEN_TAI:
+        raise ValueError(
+            f'Năm sản xuất phải từ {minimum_year} đến {NAM_HIEN_TAI}.'
+        )
+    if km_da_di < 0 or km_da_di > 1_000_000:
+        raise ValueError('Số kilomet không hợp lệ.')
     gia_goc = float(GIA_GOC.get(hang_xe, {}).get(ten_xe, 500))
 
     base_features = [
@@ -178,7 +191,8 @@ def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
     ]
 
     if MODEL_HAS_EXTRA_FEATURES:
-        tuoi_xe = max(NAM_HIEN_TAI - nam_san_xuat, 0)
+        reference_year = reference_year or NAM_HIEN_TAI
+        tuoi_xe = max(reference_year - nam_san_xuat, 0)
         km_per_year = km_da_di / (tuoi_xe + 1)
         base_features += [tuoi_xe, km_per_year]
 
@@ -192,18 +206,20 @@ def do_predict(hang_xe, ten_xe, nam_san_xuat, km_da_di, nhien_lieu,
     depreciation_ratio = float(np.clip(depreciation_ratio, 0.05, 1.2))
     gia_du_doan = round(depreciation_ratio * gia_goc, 2)
 
-    # Monte Carlo Dropout estimates model uncertainty from repeated forward passes.
-    mc_features = np.repeat(features, 20, axis=0)
-    mc_scaled = model(mc_features, training=True).numpy()
-    mc_ratios = target_scaler.inverse_transform(mc_scaled).ravel()
-    mc_prices = np.clip(mc_ratios, 0.05, 1.2) * gia_goc
-    model_std = float(np.std(mc_prices))
-    test_mae = float(MODEL_METRICS.get('mae', 0))
-    uncertainty = np.sqrt(model_std ** 2 + test_mae ** 2)
-    relative_uncertainty = uncertainty / (gia_du_doan + 1e-6)
-    do_tin_cay = float(
-        round(max(0, min(99, (1 - relative_uncertainty) * 100)), 1)
-    )
+    do_tin_cay = 0.0
+    if compute_confidence:
+        # Monte Carlo Dropout estimates model uncertainty from repeated forward passes.
+        mc_features = np.repeat(features, 20, axis=0)
+        mc_scaled = model(mc_features, training=True).numpy()
+        mc_ratios = target_scaler.inverse_transform(mc_scaled).ravel()
+        mc_prices = np.clip(mc_ratios, 0.05, 1.2) * gia_goc
+        model_std = float(np.std(mc_prices))
+        test_mae = float(MODEL_METRICS.get('mae', 0))
+        uncertainty = np.sqrt(model_std ** 2 + test_mae ** 2)
+        relative_uncertainty = uncertainty / (gia_du_doan + 1e-6)
+        do_tin_cay = float(
+            round(max(0, min(99, (1 - relative_uncertainty) * 100)), 1)
+        )
 
     return gia_du_doan, gia_goc, do_tin_cay
 
@@ -231,6 +247,71 @@ def normalize_car_specs(hang_xe, ten_xe, nhien_lieu, hop_so):
         hop_so = transmission_options[0]
 
     return nhien_lieu, hop_so
+
+
+def market_price_summary(hang_xe, ten_xe, nam_san_xuat=None):
+    listing_query = TinDangXe.objects.filter(
+        hang_xe=hang_xe,
+        ten_xe=ten_xe,
+        trang_thai='dang_ban',
+    )
+    snapshot_query = GiaThiTruong.objects.filter(
+        hang_xe=hang_xe,
+        ten_xe=ten_xe,
+        dang_hoat_dong=True,
+        thoi_gian_thu_thap__gte=timezone.now() - timedelta(days=30),
+    )
+    if nam_san_xuat:
+        listing_query = listing_query.filter(
+            nam_san_xuat__gte=max(nam_san_xuat - 2, 1900),
+            nam_san_xuat__lte=nam_san_xuat + 2,
+        )
+        snapshot_query = snapshot_query.filter(
+            Q(nam_san_xuat__isnull=True)
+            | Q(
+                nam_san_xuat__gte=max(nam_san_xuat - 2, 1900),
+                nam_san_xuat__lte=nam_san_xuat + 2,
+            )
+        )
+
+    marketplace_prices = list(listing_query.values_list('gia_rao', flat=True))
+    external_prices = list(snapshot_query.values_list('gia_trieu', flat=True))
+    prices = marketplace_prices + external_prices
+    if not prices:
+        return {
+            'available': False,
+            'count': 0,
+            'average': None,
+            'minimum': None,
+            'maximum': None,
+            'source': 'Chưa có tin phù hợp',
+            'updated_at': None,
+        }
+
+    latest_snapshot = snapshot_query.order_by('-thoi_gian_thu_thap').first()
+    latest_listing = listing_query.order_by('-thoi_gian_cap_nhat').first()
+    updated_candidates = [
+        value for value in [
+            latest_snapshot.thoi_gian_thu_thap if latest_snapshot else None,
+            latest_listing.thoi_gian_cap_nhat if latest_listing else None,
+        ] if value
+    ]
+    sources = []
+    if marketplace_prices:
+        sources.append('ValuDrive Marketplace')
+    if external_prices:
+        source_names = snapshot_query.values_list('nguon', flat=True).distinct()
+        labels = dict(GiaThiTruong.NGUON)
+        sources.extend(labels.get(source, source) for source in source_names)
+    return {
+        'available': True,
+        'count': len(prices),
+        'average': round(statistics.mean(prices), 1),
+        'minimum': round(min(prices), 1),
+        'maximum': round(max(prices), 1),
+        'source': ', '.join(sources),
+        'updated_at': max(updated_candidates).isoformat() if updated_candidates else None,
+    }
 
 # ─── Views ────────────────────────────────────────────────────────────────────
 
@@ -303,6 +384,312 @@ def register_view(request):
 def logout_view(request):
     logout(request)
     return redirect('index')
+
+
+@login_required(login_url='login')
+def account_view(request):
+    if request.method == 'POST':
+        request.user.first_name = request.POST.get('first_name', '').strip()[:150]
+        request.user.last_name = request.POST.get('last_name', '').strip()[:150]
+        request.user.email = request.POST.get('email', '').strip()[:254]
+        request.user.save(update_fields=['first_name', 'last_name', 'email'])
+        messages.success(request, 'Thông tin tài khoản đã được cập nhật.')
+        return redirect('account')
+
+    context = {
+        'prediction_count': LichSuDuDoan.objects.filter(user=request.user).count(),
+        'listing_count': TinDangXe.objects.filter(nguoi_ban=request.user).count(),
+        'active_listing_count': TinDangXe.objects.filter(
+            nguoi_ban=request.user,
+            trang_thai='dang_ban',
+        ).count(),
+        'review_count': DanhGiaXe.objects.filter(nguoi_dung=request.user).count(),
+        'recent_predictions': LichSuDuDoan.objects.filter(user=request.user)[:5],
+        'user_listings': TinDangXe.objects.filter(nguoi_ban=request.user)[:8],
+    }
+    return render(request, 'predictor/account.html', context)
+
+
+def marketplace_view(request):
+    listings = TinDangXe.objects.filter(trang_thai='dang_ban').select_related('nguoi_ban')
+    query = request.GET.get('q', '').strip()
+    brand = request.GET.get('hang_xe', '').strip()
+    if query:
+        listings = listings.filter(
+            Q(tieu_de__icontains=query)
+            | Q(hang_xe__icontains=query)
+            | Q(ten_xe__icontains=query)
+            | Q(khu_vuc__icontains=query)
+        )
+    if brand:
+        listings = listings.filter(hang_xe=brand)
+    context = {
+        'listings': listings,
+        'hang_xe_list': list(HANG_XE_DATA.keys()),
+        'query': query,
+        'selected_brand': brand,
+        'listing_count': listings.count(),
+    }
+    return render(request, 'predictor/marketplace.html', context)
+
+
+def listing_detail_view(request, listing_id):
+    listing = get_object_or_404(
+        TinDangXe.objects.select_related('nguoi_ban'),
+        pk=listing_id,
+    )
+    if listing.trang_thai != 'dang_ban' and request.user != listing.nguoi_ban:
+        raise Http404('Tin đăng không còn công khai.')
+    reviews = listing.danh_gia.select_related('nguoi_dung')
+    model_reviews = DanhGiaXe.objects.filter(
+        hang_xe=listing.hang_xe,
+        ten_xe=listing.ten_xe,
+    )
+    review_stats = model_reviews.aggregate(
+        average_rating=Avg('so_sao'),
+        positive_count=Count('id', filter=Q(cam_xuc='tich_cuc')),
+        total=Count('id'),
+    )
+    total = review_stats['total'] or 0
+    review_stats['satisfaction'] = round(
+        (review_stats['positive_count'] or 0) / total * 100,
+        1,
+    ) if total else None
+    context = {
+        'listing': listing,
+        'reviews': reviews,
+        'review_stats': review_stats,
+        'review_form': DanhGiaXeForm(),
+        'sentiment_metrics': SENTIMENT_METRICS,
+        'market_summary': market_price_summary(
+            listing.hang_xe,
+            listing.ten_xe,
+            listing.nam_san_xuat,
+        ),
+    }
+    return render(request, 'predictor/listing_detail.html', context)
+
+
+def listing_form_context(form, title):
+    return {
+        'form': form,
+        'page_title': title,
+        'hang_xe_list': list(HANG_XE_DATA.keys()),
+        'hang_xe_data': json.dumps(HANG_XE_DATA),
+        'nam_sx_data': json.dumps(NAM_SX_DATA),
+        'car_specs_data': json.dumps(CAR_SPECS_DATA),
+        'nam_hien_tai': NAM_HIEN_TAI,
+        'tinh_trang_list': encoders['tinh_trang'].classes_.tolist(),
+        'xuat_xu_list': encoders['xuat_xu'].classes_.tolist(),
+        'mau_xe_list': encoders['mau_xe'].classes_.tolist(),
+    }
+
+
+@login_required(login_url='login')
+def listing_create_view(request):
+    form = TinDangXeForm(request.POST or None, request.FILES or None)
+    if request.method == 'POST' and form.is_valid():
+        listing = form.save(commit=False)
+        listing.nguoi_ban = request.user
+        listing.nhien_lieu, listing.hop_so = normalize_car_specs(
+            listing.hang_xe,
+            listing.ten_xe,
+            listing.nhien_lieu,
+            listing.hop_so,
+        )
+        try:
+            ai_price, _, confidence = do_predict(
+                listing.hang_xe, listing.ten_xe, listing.nam_san_xuat,
+                listing.km_da_di, listing.nhien_lieu, listing.hop_so,
+                listing.tinh_trang, listing.so_chu_so_huu,
+                listing.xuat_xu, listing.mau_xe,
+            )
+        except Exception as error:
+            form.add_error(None, f'Không thể tính giá AI: {error}')
+        else:
+            listing.gia_ai_goi_y = ai_price
+            listing.do_tin_cay_ai = confidence
+            listing.save()
+            messages.success(request, 'Tin xe đã được đăng lên marketplace.')
+            return redirect('listing_detail', listing_id=listing.id)
+    return render(
+        request,
+        'predictor/listing_form.html',
+        listing_form_context(form, 'Đăng bán xe'),
+    )
+
+
+@login_required(login_url='login')
+def listing_edit_view(request, listing_id):
+    listing = get_object_or_404(TinDangXe, pk=listing_id, nguoi_ban=request.user)
+    form = TinDangXeForm(request.POST or None, request.FILES or None, instance=listing)
+    if request.method == 'POST' and form.is_valid():
+        updated = form.save(commit=False)
+        updated.nhien_lieu, updated.hop_so = normalize_car_specs(
+            updated.hang_xe, updated.ten_xe, updated.nhien_lieu, updated.hop_so
+        )
+        ai_price, _, confidence = do_predict(
+            updated.hang_xe, updated.ten_xe, updated.nam_san_xuat,
+            updated.km_da_di, updated.nhien_lieu, updated.hop_so,
+            updated.tinh_trang, updated.so_chu_so_huu,
+            updated.xuat_xu, updated.mau_xe,
+        )
+        updated.gia_ai_goi_y = ai_price
+        updated.do_tin_cay_ai = confidence
+        updated.save()
+        messages.success(request, 'Tin đăng đã được cập nhật.')
+        return redirect('listing_detail', listing_id=listing.id)
+    return render(
+        request,
+        'predictor/listing_form.html',
+        listing_form_context(form, 'Cập nhật tin đăng'),
+    )
+
+
+@login_required(login_url='login')
+@require_POST
+def listing_delete_view(request, listing_id):
+    listing = get_object_or_404(TinDangXe, pk=listing_id, nguoi_ban=request.user)
+    listing.delete()
+    messages.success(request, 'Tin đăng đã được xóa.')
+    return redirect('account')
+
+
+@login_required(login_url='login')
+@require_POST
+def review_create_view(request, listing_id):
+    listing = get_object_or_404(TinDangXe, pk=listing_id)
+    form = DanhGiaXeForm(request.POST)
+    if form.is_valid():
+        review, _ = DanhGiaXe.objects.get_or_create(
+            nguoi_dung=request.user,
+            tin_dang=listing,
+            defaults={
+                'hang_xe': listing.hang_xe,
+                'ten_xe': listing.ten_xe,
+                'so_sao': form.cleaned_data['so_sao'],
+                'noi_dung': form.cleaned_data['noi_dung'],
+                'cam_xuc': 'tich_cuc',
+            },
+        )
+        review.so_sao = form.cleaned_data['so_sao']
+        review.noi_dung = form.cleaned_data['noi_dung']
+        review.cam_xuc, review.diem_cam_xuc = analyze_sentiment(review.noi_dung)
+        review.save()
+        messages.success(request, 'Đánh giá đã được NLP phân tích và lưu lại.')
+    else:
+        messages.error(request, 'Đánh giá chưa hợp lệ.')
+    return redirect('listing_detail', listing_id=listing.id)
+
+
+@login_required(login_url='login')
+@require_POST
+def listing_ai_suggestion(request):
+    try:
+        hang = request.POST.get('hang_xe', '').strip()
+        ten = request.POST.get('ten_xe', '').strip()
+        year = int(request.POST.get('nam_san_xuat', 0))
+        mileage = int(request.POST.get('km_da_di', 0))
+        owners = int(request.POST.get('so_chu_so_huu', 1))
+        fuel, transmission = normalize_car_specs(
+            hang,
+            ten,
+            request.POST.get('nhien_lieu', 'Xăng'),
+            request.POST.get('hop_so', 'Tự động'),
+        )
+        price, original, confidence = do_predict(
+            hang, ten, year, mileage, fuel, transmission,
+            request.POST.get('tinh_trang', 'Tốt'), owners,
+            request.POST.get('xuat_xu', 'Nhập khẩu'),
+            request.POST.get('mau_xe', 'Trắng'),
+        )
+        return JsonResponse({
+            'success': True,
+            'gia_ai_goi_y': price,
+            'gia_goc': original,
+            'do_tin_cay': confidence,
+            'gia_rao_min': round(price * 0.95, 1),
+            'gia_rao_max': round(price * 1.05, 1),
+        })
+    except (TypeError, ValueError) as error:
+        return JsonResponse({'error': str(error)}, status=400)
+    except Exception as error:
+        return JsonResponse({'error': str(error)}, status=500)
+
+
+@require_POST
+def tco_estimate_view(request):
+    try:
+        horizon = int(request.POST.get('horizon', 3))
+        if horizon not in (3, 5):
+            raise ValueError('Thời gian TCO chỉ hỗ trợ 3 hoặc 5 năm.')
+        annual_km = int(request.POST.get('annual_km', 15000))
+        if annual_km < 0 or annual_km > 100000:
+            raise ValueError('Quãng đường mỗi năm không hợp lệ.')
+
+        hang = request.POST.get('hang_xe', '').strip()
+        ten = request.POST.get('ten_xe', '').strip()
+        year = int(request.POST.get('nam_san_xuat', 0))
+        mileage = int(request.POST.get('km_da_di', 0))
+        owners = int(request.POST.get('so_chu_so_huu', 1))
+        fuel, transmission = normalize_car_specs(
+            hang, ten,
+            request.POST.get('nhien_lieu', 'Xăng'),
+            request.POST.get('hop_so', 'Tự động'),
+        )
+        common = [
+            hang, ten, year, mileage, fuel, transmission,
+            request.POST.get('tinh_trang', 'Tốt'), owners,
+            request.POST.get('xuat_xu', 'Nhập khẩu'),
+            request.POST.get('mau_xe', 'Trắng'),
+        ]
+        current_price, _, _ = do_predict(*common, compute_confidence=False)
+        future_common = common.copy()
+        future_common[3] = mileage + annual_km * horizon
+        future_price, _, _ = do_predict(
+            *future_common,
+            reference_year=NAM_HIEN_TAI + horizon,
+            compute_confidence=False,
+        )
+        future_price = min(current_price, future_price)
+
+        assumptions = {
+            'Xăng': (8.0, 25000, 0.018, 'lít'),
+            'Dầu': (7.0, 22000, 0.020, 'lít'),
+            'Điện': (18.0, 3500, 0.012, 'kWh'),
+            'Hybrid': (5.0, 25000, 0.016, 'lít'),
+        }
+        consumption, default_unit_price, maintenance_rate, unit = assumptions.get(
+            fuel, assumptions['Xăng']
+        )
+        unit_price = float(request.POST.get('energy_price', default_unit_price))
+        fuel_cost = annual_km * horizon / 100 * consumption * unit_price / 1_000_000
+        maintenance_cost = current_price * maintenance_rate * horizon
+        depreciation_cost = max(current_price - future_price, 0)
+        total_cost = fuel_cost + maintenance_cost + depreciation_cost
+
+        return JsonResponse({
+            'success': True,
+            'horizon': horizon,
+            'annual_km': annual_km,
+            'current_price': round(current_price, 1),
+            'future_price': round(future_price, 1),
+            'depreciation_cost': round(depreciation_cost, 1),
+            'fuel_cost': round(fuel_cost, 1),
+            'maintenance_cost': round(maintenance_cost, 1),
+            'total_cost': round(total_cost, 1),
+            'monthly_cost': round(total_cost / (horizon * 12), 2),
+            'assumptions': {
+                'consumption': consumption,
+                'energy_price': unit_price,
+                'energy_unit': unit,
+                'maintenance_rate': round(maintenance_rate * 100, 1),
+            },
+        })
+    except (TypeError, ValueError) as error:
+        return JsonResponse({'error': str(error)}, status=400)
+    except Exception as error:
+        return JsonResponse({'error': str(error)}, status=500)
 
 
 def predict_view(request):
@@ -423,6 +810,7 @@ def compare_api(request):
             nl, hs = normalize_car_specs(hang, ten, nl, hs)
 
             gia, goc, tin_cay = do_predict(hang, ten, nam, km, nl, hs, tt, chu, xx, mau)
+            market = market_price_summary(hang, ten, nam)
             results.append({
                 'hang_xe': hang, 'ten_xe': ten,
                 'nam_san_xuat': nam, 'km_da_di': km,
@@ -430,6 +818,8 @@ def compare_api(request):
                 'do_tin_cay': tin_cay,
                 'ty_le_khau_hao': round((goc-gia)/goc*100, 1),
                 'gia_min': round(gia*0.95,1), 'gia_max': round(gia*1.05,1),
+                'gia_xe_moi_tham_chieu': goc,
+                'thi_truong': market,
             })
         except ValueError as e:
             return JsonResponse({'error': f'{prefix} Dữ liệu không hợp lệ: {str(e)}'}, status=400)

@@ -1,0 +1,44 @@
+{% extends 'predictor/base.html' %}
+{% block title %}Sàn xe – ValuDrive AI{% endblock %}
+{% block nav_marketplace %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.market-wrap{max-width:1200px;margin:0 auto;padding:40px 24px 68px}.market-top{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:24px}
+.market-top h1{font-size:32px;margin-bottom:6px}.market-top p{color:var(--muted);font-size:14px}
+.market-filter{display:grid;grid-template-columns:1fr 220px auto;gap:10px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:22px}
+.market-filter input,.market-filter select{padding:11px;border:1px solid var(--border);border-radius:6px;background:#fff}
+.listing-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.listing-card{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.listing-media{aspect-ratio:16/10;background:#e2e8f0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:40px}.listing-media img{width:100%;height:100%;object-fit:cover}
+.listing-body{padding:16px;display:grid;gap:10px;flex:1}.listing-title{font-size:16px;line-height:1.35}.listing-meta{font-size:12px;color:var(--muted)}
+.listing-prices{border-top:1px solid var(--border);padding-top:11px;display:flex;justify-content:space-between;gap:8px}.listing-price strong{display:block;font-size:20px;color:var(--primary)}.listing-price span,.ai-price span{font-size:10px;color:var(--muted);text-transform:uppercase}.ai-price{text-align:right}.ai-price strong{display:block;font-size:14px;color:var(--success)}
+@media(max-width:900px){.listing-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:620px){.market-top{align-items:flex-start;flex-direction:column}.market-filter{grid-template-columns:1fr}.listing-grid{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="market-wrap">
+  <header class="market-top">
+    <div><div class="section-tag">ValuDrive Marketplace</div><h1>Sàn xe được AI định giá</h1><p>{{ listing_count }} xe đang bán, kết nối trực tiếp với người bán.</p></div>
+    <a class="nav-cta" href="{% url 'listing_create' %}"><i class="fa-solid fa-plus"></i> Đăng bán xe</a>
+  </header>
+  <form class="market-filter" method="get">
+    <input name="q" value="{{ query }}" placeholder="Tìm hãng, dòng xe hoặc khu vực">
+    <select name="hang_xe"><option value="">Tất cả hãng</option>{% for hang in hang_xe_list %}<option value="{{ hang }}" {% if selected_brand == hang %}selected{% endif %}>{{ hang }}</option>{% endfor %}</select>
+    <button class="nav-cta" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Tìm xe</button>
+  </form>
+  <section class="listing-grid">
+    {% for listing in listings %}
+    <a class="listing-card" href="{% url 'listing_detail' listing.id %}">
+      <div class="listing-media">{% if listing.hinh_anh %}<img src="{{ listing.hinh_anh.url }}" alt="{{ listing.tieu_de }}">{% else %}<i class="fa-solid fa-car-side"></i>{% endif %}</div>
+      <div class="listing-body">
+        <h2 class="listing-title">{{ listing.tieu_de }}</h2>
+        <div class="listing-meta">{{ listing.nam_san_xuat }} · {{ listing.km_da_di|floatformat:0 }} km · {{ listing.khu_vuc }}</div>
+        <div class="listing-meta">{{ listing.nhien_lieu }} · {{ listing.hop_so }} · {{ listing.tinh_trang }}</div>
+        <div class="listing-prices"><div class="listing-price"><span>Giá rao</span><strong>{{ listing.gia_rao|floatformat:0 }} tr</strong></div><div class="ai-price"><span>AI gợi ý</span><strong>{{ listing.gia_ai_goi_y|floatformat:0 }} tr</strong></div></div>
+      </div>
+    </a>
+    {% empty %}<div style="grid-column:1/-1;padding:70px;text-align:center;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:8px">Chưa có xe phù hợp. Hãy là người đầu tiên đăng bán.</div>{% endfor %}
+  </section>
+</main>
+{% endblock %}

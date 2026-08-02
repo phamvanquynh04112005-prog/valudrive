@@ -1,0 +1,37 @@
+{% extends 'predictor/base.html' %}
+{% block title %}{{ listing.tieu_de }} – ValuDrive AI{% endblock %}
+{% block nav_marketplace %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.detail-wrap{max-width:1120px;margin:0 auto;padding:38px 24px 70px}.detail-grid{display:grid;grid-template-columns:minmax(0,1.5fr) 360px;gap:20px}.detail-main,.detail-side>section{background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.detail-image{aspect-ratio:16/9;background:#e2e8f0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:64px}.detail-image img{width:100%;height:100%;object-fit:cover}.detail-body{padding:22px}.detail-body h1{font-size:25px;margin-bottom:8px}.detail-meta{font-size:13px;color:var(--muted)}
+.spec-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}.spec{background:#f8fafc;padding:11px;border-radius:6px}.spec span{display:block;font-size:10px;text-transform:uppercase;color:var(--muted)}.spec strong{display:block;font-size:13px;margin-top:4px}
+.detail-side{display:grid;gap:14px;height:max-content}.price-panel{padding:20px}.price-panel .ask{font-size:31px;font-weight:800;color:var(--primary)}.price-panel .ai{margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:13px}.contact{display:block;padding:12px;text-align:center;background:var(--success);color:#fff;border-radius:6px;margin-top:15px;font-weight:700}
+.review-section{margin-top:20px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:22px}.review-head{display:flex;justify-content:space-between;gap:18px;align-items:center}.satisfaction{font-size:25px;font-weight:800;color:var(--success)}.review-form{display:grid;grid-template-columns:150px 1fr auto;gap:10px;margin:18px 0}.review-form select,.review-form textarea{padding:10px;border:1px solid var(--border);border-radius:6px}.review-form button{border:0;background:var(--primary);color:#fff;border-radius:6px;padding:0 16px;font-weight:700}.review-item{border-top:1px solid var(--border);padding:15px 0}.review-item p{font-size:13px;line-height:1.6;margin-top:7px}.sentiment{font-size:10px;padding:3px 6px;border-radius:4px;font-weight:700}.positive{background:#dcfce7;color:#166534}.negative{background:#fee2e2;color:#991b1b}
+@media(max-width:850px){.detail-grid{grid-template-columns:1fr}.review-form{grid-template-columns:1fr}.spec-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="detail-wrap">
+  <div class="detail-grid">
+    <article class="detail-main"><div class="detail-image">{% if listing.hinh_anh %}<img src="{{ listing.hinh_anh.url }}" alt="{{ listing.tieu_de }}">{% else %}<i class="fa-solid fa-car-side"></i>{% endif %}</div><div class="detail-body">
+      <h1>{{ listing.tieu_de }}</h1><div class="detail-meta">Đăng bởi {{ listing.nguoi_ban.username }} · {{ listing.thoi_gian_tao|date:'d/m/Y H:i' }} · {{ listing.khu_vuc }}</div>
+      <div class="spec-grid"><div class="spec"><span>Năm</span><strong>{{ listing.nam_san_xuat }}</strong></div><div class="spec"><span>Đã đi</span><strong>{{ listing.km_da_di|floatformat:0 }} km</strong></div><div class="spec"><span>Nhiên liệu</span><strong>{{ listing.nhien_lieu }}</strong></div><div class="spec"><span>Hộp số</span><strong>{{ listing.hop_so }}</strong></div><div class="spec"><span>Tình trạng</span><strong>{{ listing.tinh_trang }}</strong></div><div class="spec"><span>Số chủ</span><strong>{{ listing.so_chu_so_huu }}</strong></div></div>
+      <p style="font-size:14px;line-height:1.7;white-space:pre-line">{{ listing.mo_ta|default:'Người bán chưa bổ sung mô tả.' }}</p>
+    </div></article>
+    <aside class="detail-side">
+      <section class="price-panel"><div style="font-size:11px;color:var(--muted);text-transform:uppercase">Giá người bán</div><div class="ask">{{ listing.gia_rao|floatformat:0 }} triệu</div><div class="ai"><span>AI gợi ý</span><strong>{{ listing.gia_ai_goi_y|floatformat:0 }} triệu</strong></div><div class="ai"><span>Chênh lệch</span><strong>{{ listing.chenh_lech_ai|floatformat:0 }} triệu</strong></div>
+      {% if request.user.is_authenticated %}<a class="contact" href="tel:{{ listing.so_dien_thoai }}"><i class="fa-solid fa-phone"></i> {{ listing.so_dien_thoai }}</a>{% else %}<a class="contact" href="{% url 'login' %}?next={{ request.path }}">Đăng nhập để liên hệ</a>{% endif %}
+      {% if request.user == listing.nguoi_ban %}<div style="display:flex;gap:8px;margin-top:10px"><a class="nav-cta" style="flex:1;text-align:center" href="{% url 'listing_edit' listing.id %}">Sửa tin</a><form method="post" action="{% url 'listing_delete' listing.id %}" onsubmit="return confirm('Xóa tin đăng này?')">{% csrf_token %}<button class="nav-logout" style="height:100%">Xóa</button></form></div>{% endif %}</section>
+      <section class="price-panel"><h2 style="font-size:15px;margin-bottom:12px">Mặt bằng thị trường</h2>{% if market_summary.available %}<div class="ask" style="font-size:24px">{{ market_summary.average|floatformat:0 }} triệu</div><p class="detail-meta">{{ market_summary.count }} tin · {{ market_summary.minimum|floatformat:0 }}–{{ market_summary.maximum|floatformat:0 }} triệu</p><p class="detail-meta" style="margin-top:8px">Nguồn: {{ market_summary.source }}</p>{% else %}<p class="detail-meta">Chưa có đủ tin cùng dòng và đời xe.</p>{% endif %}</section>
+    </aside>
+  </div>
+
+  <section class="review-section"><header class="review-head"><div><h2>Đánh giá {{ listing.hang_xe }} {{ listing.ten_xe }}</h2><p class="detail-meta">NLP: {{ sentiment_metrics.model }}</p></div>{% if review_stats.total %}<div><div class="satisfaction">{{ review_stats.satisfaction }}%</div><div class="detail-meta">hài lòng · {{ review_stats.average_rating|floatformat:1 }}/5 sao</div></div>{% endif %}</header>
+    {% if request.user.is_authenticated %}<form method="post" action="{% url 'review_create' listing.id %}" class="review-form">{% csrf_token %}{{ review_form.so_sao }}{{ review_form.noi_dung }}<button>Gửi đánh giá</button></form>{% endif %}
+    {% for review in reviews %}<article class="review-item"><strong>{{ review.nguoi_dung.username }} · {{ review.so_sao }}/5</strong> <span class="sentiment {% if review.cam_xuc == 'tich_cuc' %}positive{% else %}negative{% endif %}">{{ review.get_cam_xuc_display }} · {{ review.diem_cam_xuc|floatformat:2 }}</span><p>{{ review.noi_dung }}</p></article>{% empty %}<p class="detail-meta" style="margin-top:18px">Chưa có đánh giá cho dòng xe này.</p>{% endfor %}
+  </section>
+</main>
+{% endblock %}

@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}ValuDrive AI{% endblock %}</title>
+<link rel="icon" href="data:,">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 <style>
@@ -227,6 +228,20 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
 .step-num{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--primary);margin-bottom:8px}
 .step-title{font-size:18px;font-weight:700;margin-bottom:8px}
 .step-desc{font-size:14px;color:var(--muted);line-height:1.6}
+@media(max-width:900px){
+  .navbar{height:auto;min-height:64px;padding:8px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px}
+  .nav-brand{grid-column:1;grid-row:1;min-width:0}
+  .nav-user,.nav-auth{grid-column:2;grid-row:1;justify-self:end;min-width:0}
+  .nav-links{grid-column:1/-1;grid-row:2;width:100%;min-width:0;max-width:100%;overflow-x:auto;justify-content:flex-start;padding-bottom:2px;scrollbar-width:thin}
+  .nav-link{padding:7px 10px;font-size:12px;white-space:nowrap}
+  .nav-username{max-width:90px}
+  .footer-inner{gap:20px;align-items:flex-start}.footer-links{flex-wrap:wrap;justify-content:flex-end}
+}
+@media(max-width:520px){
+  .nav-brand{font-size:15px;gap:7px}.nav-auth{gap:3px}.nav-auth .nav-link{padding:7px 5px}.nav-auth .nav-cta{padding:8px 10px}
+  .nav-user{gap:2px}.nav-username{max-width:80px}.nav-logout{padding:7px 5px;font-size:11px}
+  footer{padding:30px 24px}.footer-inner{flex-direction:column}.footer-links{justify-content:flex-start}
+}
 </style>
 {% block extra_css %}{% endblock %}
 </head>
@@ -239,6 +254,7 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
   </a>
   <div class="nav-links">
     <a href="/" class="nav-link {% block nav_home %}{% endblock %}">Trang chủ</a>
+    <a href="{% url 'marketplace' %}" class="nav-link {% block nav_marketplace %}{% endblock %}">Sàn xe</a>
     <a href="/compare/" class="nav-link {% block nav_compare %}{% endblock %}">So sánh xe</a>
     <a href="/statistics/" class="nav-link {% block nav_stats %}{% endblock %}">Thống kê</a>
     <a href="/history/" class="nav-link {% block nav_history %}{% endblock %}">Lịch sử</a>
@@ -246,10 +262,10 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
     <a href="{% url 'model_visualization' %}" class="nav-link {% block nav_model %}{% endblock %}"><i class="fa-solid fa-cubes-stacked" style="margin-right:5px"></i>Mô hình AI</a>
     {% endif %}
   </div>
-  <a href="/compare/" class="nav-cta">So sánh xe <i class="fa-solid fa-arrow-right" style="font-size:11px;margin-left:4px"></i></a>
+  <a href="{% url 'listing_create' %}" class="nav-cta">Đăng bán xe <i class="fa-solid fa-plus" style="font-size:11px;margin-left:4px"></i></a>
   {% if request.user.is_authenticated %}
   <div class="nav-user">
-    <span class="nav-username"><i class="fa-solid fa-user" style="color:var(--primary);margin-right:6px"></i>{{ request.user.username }}</span>
+    <a href="{% url 'account' %}" class="nav-username"><i class="fa-solid fa-user" style="color:var(--primary);margin-right:6px"></i>{{ request.user.username }}</a>
     <form action="{% url 'logout' %}" method="post">
       {% csrf_token %}
       <button type="submit" class="nav-logout">Đăng xuất</button>
@@ -273,6 +289,12 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
 
 <div class="toast" id="globalToast"></div>
 
+{% if messages %}
+<div hidden id="djangoMessages">
+  {% for message in messages %}<span data-level="{{ message.tags|default:'success' }}">{{ message }}</span>{% endfor %}
+</div>
+{% endif %}
+
 {% block content %}{% endblock %}
 
 <footer>
@@ -282,6 +304,7 @@ footer{background:#0f172a;color:rgba(255,255,255,.6);padding:40px;margin-top:0}
       <div style="font-size:12px">© 2024 ValuDrive AI. Professional Grade Automotive Valuation.</div>
     </div>
     <div class="footer-links">
+      <a href="{% url 'marketplace' %}">Sàn xe</a>
       <a href="/statistics/">Thống kê</a>
       <a href="/history/">Lịch sử</a>
     </div>
@@ -298,6 +321,9 @@ function showToast(msg, type='success') {
 function showLoading() { document.getElementById('loadingOverlay').classList.add('show'); }
 function hideLoading() { document.getElementById('loadingOverlay').classList.remove('show'); }
 function fmtNum(n) { return new Intl.NumberFormat('vi-VN').format(Math.round(n)); }
+document.querySelectorAll('#djangoMessages span').forEach((message, index) => {
+  setTimeout(() => showToast(message.textContent, message.dataset.level === 'error' ? 'error' : 'success'), index * 700);
+});
 </script>
 {% block extra_js %}{% endblock %}
 </body>

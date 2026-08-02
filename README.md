@@ -448,7 +448,50 @@ Truy cập `http://127.0.0.1:8000`.
 
 - Dự đoán giá và độ tin cậy.
 - Tự động chọn nhiên liệu, hộp số phù hợp với dòng xe.
-- So sánh hai xe.
+- So sánh hai xe cùng giá AI, giá marketplace và giá xe mới tham chiếu.
 - Đăng ký, đăng nhập và lưu lịch sử theo tài khoản.
+- Trang tài khoản quản lý hồ sơ, dự đoán và tin đăng.
+- Marketplace cho phép đăng ảnh xe, nhận giá AI gợi ý và liên hệ người bán.
+- Review xe được phân loại tích cực/tiêu cực bằng NLP và tổng hợp mức hài lòng theo dòng xe.
+- Ước tính Total Cost of Ownership trong 3 hoặc 5 năm.
 - Hiển thị thống kê model và dữ liệu dự đoán.
 - Quản trị dữ liệu bằng Django Admin.
+
+## Dữ liệu giá thị trường
+
+Trang so sánh ưu tiên các tin đang hoạt động trên ValuDrive Marketplace và các ảnh
+chụp giá bên ngoài được lưu trong bảng `GiaThiTruong`. Giá được tổng hợp theo đúng
+hãng, dòng xe và khoảng năm sản xuất ±2 năm. Mỗi kết quả kèm số lượng tin, khoảng
+giá, nguồn và thời điểm cập nhật.
+
+Lệnh crawler chỉ truy cập URL công khai khi `robots.txt` cho phép và đọc dữ liệu
+`JSON-LD`; không hard-code API nội bộ của Chợ Tốt hoặc Bonbanh:
+
+```bash
+python manage.py crawl_market_prices \
+  --source chotot \
+  --url "URL_CONG_KHAI_DUOC_PHEP" \
+  --brand Toyota \
+  --model Vios \
+  --year 2022
+```
+
+Có thể chạy lệnh theo lịch bằng Task Scheduler hoặc cron. Nếu nguồn dùng JavaScript,
+đổi HTML hoặc không cho phép bot, command sẽ dừng và không tạo dữ liệu giả. Admin có
+thể nhập ảnh chụp giá hợp lệ thủ công tại bảng `GiaThiTruong`.
+
+## NLP đánh giá xe
+
+- Dataset demo: `predictor/sentiment_dataset.csv`, gồm 80 câu tiếng Việt có nhãn.
+- Pipeline: TF-IDF character n-gram `(2, 5)` + Logistic Regression.
+- Script train: `python predictor/train_sentiment.py`.
+- Artifact: `predictor/sentiment_model.pkl`.
+- Holdout hiện tại: 20 câu, accuracy 75%. Đây là kết quả trên tập nhỏ phục vụ demo,
+  không được diễn giải thành độ chính xác trên mọi review tiếng Việt.
+
+## Total Cost of Ownership
+
+TCO cộng ba thành phần: khấu hao dự kiến từ model, chi phí nhiên liệu/điện và bảo
+dưỡng. Người dùng chọn 3 hoặc 5 năm, quãng đường mỗi năm và có thể sửa giá năng
+lượng. Giao diện luôn hiển thị các giả định tiêu hao và tỷ lệ bảo dưỡng. Đây là ước
+tính tham khảo, chưa bao gồm bảo hiểm, phí đường bộ, lãi vay và sửa chữa đột xuất.

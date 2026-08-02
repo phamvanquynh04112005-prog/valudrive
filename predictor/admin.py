@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import LichSuDuDoan
+from .models import DanhGiaXe, GiaThiTruong, LichSuDuDoan, TinDangXe
 
 @admin.register(LichSuDuDoan)
 class LichSuDuDoanAdmin(admin.ModelAdmin):
@@ -31,3 +31,27 @@ class LichSuDuDoanAdmin(admin.ModelAdmin):
         color = '#16a34a' if c >= 80 else '#d97706' if c >= 60 else '#dc2626'
         return format_html('<span style="color:{};font-weight:600">{:.0f}%</span>', color, c)
     do_tin_cay_hien_thi.short_description = "Độ tin cậy"
+
+
+@admin.register(TinDangXe)
+class TinDangXeAdmin(admin.ModelAdmin):
+    list_display = ['tieu_de', 'nguoi_ban', 'hang_xe', 'ten_xe', 'nam_san_xuat', 'gia_rao', 'gia_ai_goi_y', 'trang_thai', 'thoi_gian_tao']
+    list_filter = ['trang_thai', 'hang_xe', 'nhien_lieu', 'hop_so']
+    search_fields = ['tieu_de', 'nguoi_ban__username', 'hang_xe', 'ten_xe', 'khu_vuc']
+    readonly_fields = ['gia_ai_goi_y', 'do_tin_cay_ai', 'thoi_gian_tao', 'thoi_gian_cap_nhat']
+
+
+@admin.register(DanhGiaXe)
+class DanhGiaXeAdmin(admin.ModelAdmin):
+    list_display = ['nguoi_dung', 'hang_xe', 'ten_xe', 'so_sao', 'cam_xuc', 'diem_cam_xuc', 'thoi_gian']
+    list_filter = ['cam_xuc', 'so_sao', 'hang_xe']
+    search_fields = ['nguoi_dung__username', 'noi_dung', 'hang_xe', 'ten_xe']
+    readonly_fields = ['cam_xuc', 'diem_cam_xuc', 'thoi_gian']
+
+
+@admin.register(GiaThiTruong)
+class GiaThiTruongAdmin(admin.ModelAdmin):
+    list_display = ['nguon', 'hang_xe', 'ten_xe', 'nam_san_xuat', 'gia_trieu', 'dang_hoat_dong', 'thoi_gian_thu_thap']
+    list_filter = ['nguon', 'dang_hoat_dong', 'hang_xe']
+    search_fields = ['ma_nguon', 'tieu_de', 'hang_xe', 'ten_xe', 'url_nguon']
+    readonly_fields = ['thoi_gian_thu_thap']
