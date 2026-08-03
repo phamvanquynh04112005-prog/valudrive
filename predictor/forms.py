@@ -3,7 +3,9 @@ from django import forms
 from .models import DanhGiaXe, TinDangXe
 
 
+# Tạo biểu mẫu nhập và cập nhật thông tin tin đăng xe.
 class TinDangXeForm(forms.ModelForm):
+    # Khai báo các trường và widget được phép hiển thị trong biểu mẫu tin đăng.
     class Meta:
         model = TinDangXe
         fields = [
@@ -17,12 +19,14 @@ class TinDangXeForm(forms.ModelForm):
             'hinh_anh': forms.ClearableFileInput(attrs={'accept': 'image/*'}),
         }
 
+    # Kiểm tra giá rao nằm trong miền giá dương hợp lý theo đơn vị triệu đồng.
     def clean_gia_rao(self):
         value = self.cleaned_data['gia_rao']
         if value <= 0 or value > 100000:
             raise forms.ValidationError('Giá rao phải lớn hơn 0 và tính bằng triệu VNĐ.')
         return value
 
+    # Chặn quãng đường vượt quá giới hạn một triệu kilomet.
     def clean_km_da_di(self):
         value = self.cleaned_data['km_da_di']
         if value > 1_000_000:
@@ -30,7 +34,9 @@ class TinDangXeForm(forms.ModelForm):
         return value
 
 
+# Tạo biểu mẫu chấm sao và nhập nội dung đánh giá xe.
 class DanhGiaXeForm(forms.ModelForm):
+    # Khai báo trường chấm sao và vùng nhập nội dung đánh giá.
     class Meta:
         model = DanhGiaXe
         fields = ['so_sao', 'noi_dung']
@@ -39,6 +45,7 @@ class DanhGiaXeForm(forms.ModelForm):
             'noi_dung': forms.Textarea(attrs={'rows': 4, 'placeholder': 'Chia sẻ trải nghiệm của bạn về dòng xe này...'}),
         }
 
+    # Loại khoảng trắng thừa và yêu cầu đánh giá có tối thiểu mười ký tự.
     def clean_noi_dung(self):
         value = self.cleaned_data['noi_dung'].strip()
         if len(value) < 10:

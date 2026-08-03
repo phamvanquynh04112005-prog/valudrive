@@ -55,11 +55,13 @@ N_ESTIMATORS = 150
 MIN_SAMPLES_LEAF = 3
 
 
+# Khởi tạo TargetEncoder tương thích với nhiều phiên bản scikit-learn.
 def _make_target_encoder():
     """Support both scikit-learn 1.3 and its newer CV API."""
     shuffle_default = inspect.signature(TargetEncoder).parameters[
         "shuffle"
     ].default
+    # Dùng KFold tùy biến cho API cũ không nhận tham số shuffle trực tiếp.
     if shuffle_default == "deprecated":
         return TargetEncoder(
             smooth="auto",
@@ -77,7 +79,9 @@ def _make_target_encoder():
     )
 
 
+# Ghép bước mã hóa cột với bộ hồi quy Extra Trees thành pipeline dự đoán.
 def build_model():
+    # Target-encode cột phân loại và giữ nguyên các đặc trưng số.
     preprocessor = ColumnTransformer(
         transformers=[
             ("categorical", _make_target_encoder(), CATEGORICAL_COLUMNS),
@@ -86,6 +90,7 @@ def build_model():
         remainder="drop",
         verbose_feature_names_out=False,
     )
+    # Cấu hình rừng cây ngẫu nhiên có lá tối thiểu để hạn chế quá khớp.
     regressor = ExtraTreesRegressor(
         n_estimators=N_ESTIMATORS,
         min_samples_leaf=MIN_SAMPLES_LEAF,
@@ -101,6 +106,7 @@ def build_model():
     )
 
 
+# Đọc, kiểm toán và tạo đặc trưng dẫn xuất cho dữ liệu huấn luyện Extra Trees.
 def load_and_validate_data(path=DATASET_PATH, current_year=CURRENT_YEAR):
     dataframe = pd.read_csv(path, encoding="utf-8-sig")
     source_columns = (
@@ -114,15 +120,18 @@ def load_and_validate_data(path=DATASET_PATH, current_year=CURRENT_YEAR):
         ]
     )
     missing_columns = sorted(set(source_columns).difference(dataframe.columns))
+    # Dừng xử lý khi thiếu cột nguồn bắt buộc.
     if missing_columns:
         raise ValueError(
             "Dataset is missing required columns: " + ", ".join(missing_columns)
         )
 
     dataframe = dataframe.copy()
+    # Gắn nhãn ước lượng cho bộ dữ liệu cũ chưa lưu nguồn giá.
     if PRICE_SOURCE_COLUMN not in dataframe.columns:
         dataframe[PRICE_SOURCE_COLUMN] = PRICE_SOURCE_ESTIMATED
 
+    # Chuẩn hóa cột phân loại và ép kiểu tất cả trường số.
     for column in CATEGORICAL_COLUMNS:
         dataframe[column] = dataframe[column].astype("string").str.strip()
     for column in (
@@ -134,6 +143,7 @@ def load_and_validate_data(path=DATASET_PATH, current_year=CURRENT_YEAR):
     ):
         dataframe[column] = pd.to_numeric(dataframe[column], errors="coerce")
 
+    # Đánh dấu riêng dòng thiếu, sai miền, nằm trong tương lai và bị trùng.
     invalid_rows = dataframe[source_columns].isna().any(axis=1)
     invalid_value = (
         (dataframe["gia_goc_trieu_vnd"] <= 0)
@@ -144,6 +154,7 @@ def load_and_validate_data(path=DATASET_PATH, current_year=CURRENT_YEAR):
     future_rows = dataframe["nam_san_xuat"] > current_year
     duplicate_rows = dataframe.duplicated(subset=source_columns).astype(bool)
 
+    # Ghi số lượng lỗi theo từng loại để đưa vào báo cáo huấn luyện.
     audit = {
         "rows_read": int(len(dataframe)),
         "invalid_rows_removed": int((invalid_rows | invalid_value).sum()),
@@ -154,9 +165,11 @@ def load_and_validate_data(path=DATASET_PATH, current_year=CURRENT_YEAR):
 
     keep_rows = ~invalid_rows & ~invalid_value & ~future_rows & ~duplicate_rows
     dataframe = dataframe.loc[keep_rows].copy()
+    # Không cho phép tiếp tục nếu mọi bản ghi đều bị loại.
     if dataframe.empty:
         raise ValueError("Dataset has no valid rows after validation")
 
+    # Chuẩn hóa nguồn giá về đúng hai nhãn được hệ thống hỗ trợ.
     allowed_sources = {PRICE_SOURCE_REAL, PRICE_SOURCE_ESTIMATED}
     dataframe[PRICE_SOURCE_COLUMN] = (
         dataframe[PRICE_SOURCE_COLUMN].astype("string").str.strip()
@@ -165,6 +178,7 @@ def load_and_validate_data(path=DATASET_PATH, current_year=CURRENT_YEAR):
     dataframe.loc[unknown_source, PRICE_SOURCE_COLUMN] = PRICE_SOURCE_ESTIMATED
 
     dataframe["nam_san_xuat"] = dataframe["nam_san_xuat"].astype(int)
+    # Tạo tuổi xe, kilomet mỗi năm, nhóm xe và tỷ lệ giá mục tiêu.
     dataframe["tuoi_xe"] = (
         current_year - dataframe["nam_san_xuat"]
     ).clip(lower=0)
@@ -188,6 +202,7 @@ def load_and_validate_data(path=DATASET_PATH, current_year=CURRENT_YEAR):
     return dataframe.reset_index(drop=True), audit
 
 
+# Chia ngẫu nhiên dữ liệu theo tỷ lệ tám mươi, mười và mười phần trăm.
 def build_random_split(dataframe):
     indices = np.arange(len(dataframe))
     train_indices, remaining_indices = train_test_split(
@@ -203,9 +218,11 @@ def build_random_split(dataframe):
     return train_indices, validation_indices, test_indices
 
 
+# Dùng hai năm mới nhất lần lượt làm tập test và validation theo thời gian.
 def build_temporal_split(dataframe, current_year=CURRENT_YEAR):
     available_years = sorted(dataframe["nam_san_xuat"].unique())
     test_candidates = [year for year in available_years if year <= current_year]
+    # Yêu cầu ít nhất ba năm để mỗi phần dữ liệu có phạm vi thời gian riêng.
     if len(test_candidates) < 3:
         raise ValueError("Temporal split requires at least three manufacturing years")
 
@@ -220,11 +237,13 @@ def build_temporal_split(dataframe, current_year=CURRENT_YEAR):
     test_indices = dataframe.index[
         dataframe["nam_san_xuat"] == test_year
     ].to_numpy()
+    # Chặn trường hợp một trong ba phần dữ liệu không có mẫu.
     if not len(train_indices) or not len(validation_indices) or not len(test_indices):
         raise ValueError("Temporal split produced an empty partition")
     return train_indices, validation_indices, test_indices
 
 
+# Tách toàn bộ nhóm hãng và dòng xe khỏi train để kiểm tra khả năng gặp xe mới.
 def build_group_split(dataframe):
     splitter = GroupShuffleSplit(
         n_splits=1,
@@ -241,10 +260,12 @@ def build_group_split(dataframe):
     return train_indices, np.array([], dtype=int), test_indices
 
 
+# Tính MAE, MAPE, RMSE và R2 cho hai dãy giá thực cùng giá dự đoán.
 def calculate_metrics(actual_prices, predicted_prices):
     actual_prices = np.asarray(actual_prices, dtype=float)
     predicted_prices = np.asarray(predicted_prices, dtype=float)
     r2 = None
+    # Chỉ tính R2 khi có đủ mẫu và giá thực không phải hằng số.
     if len(actual_prices) >= 2 and not np.allclose(
         actual_prices, actual_prices[0]
     ):
@@ -264,15 +285,18 @@ def calculate_metrics(actual_prices, predicted_prices):
     }
 
 
+# Nhóm mẫu theo nhãn và tính bộ chỉ số độc lập cho từng nhóm.
 def _metrics_by_group(actual, predicted, labels):
     result = {}
     labels = pd.Series(labels, dtype="string").fillna("khong_xac_dinh")
+    # Áp mặt nạ từng nhãn để tái sử dụng hàm tính chỉ số chung.
     for label in sorted(labels.unique()):
         mask = labels.to_numpy() == label
         result[str(label)] = calculate_metrics(actual[mask], predicted[mask])
     return result
 
 
+# Lập báo cáo chất lượng theo phân khúc giá, hãng, độ mới và nguồn giá.
 def build_segment_report(train_frame, test_frame, actual, predicted):
     price_segments = pd.cut(
         actual,
@@ -285,6 +309,7 @@ def build_segment_report(train_frame, test_frame, actual, predicted):
         ],
         right=False,
     )
+    # Phân biệt nhóm xe đã gặp và chưa từng xuất hiện trong tập train.
     known_groups = set(train_frame["vehicle_group"])
     novelty = np.where(
         test_frame["vehicle_group"].isin(known_groups),
@@ -303,16 +328,19 @@ def build_segment_report(train_frame, test_frame, actual, predicted):
     }
 
 
+# Chuyển tỷ lệ giá dự đoán đã chặn ngưỡng thành giá bán theo giá gốc.
 def predict_prices(model, feature_frame, original_prices):
     predicted_ratios = np.clip(model.predict(feature_frame), 0.05, 1.2)
     return predicted_ratios * np.asarray(original_prices, dtype=float)
 
 
+# Huấn luyện và đánh giá một cách chia dữ liệu với cùng cấu hình mô hình.
 def evaluate_split(dataframe, split_name, split_indices):
     train_indices, validation_indices, test_indices = split_indices
     train_frame = dataframe.iloc[train_indices]
     test_frame = dataframe.iloc[test_indices]
     model = build_model()
+    # Fit mô hình trên phần train rồi dự đoán giá cho phần test.
     model.fit(
         train_frame[FEATURE_COLUMNS],
         train_frame["target_ratio"],
@@ -325,6 +353,7 @@ def evaluate_split(dataframe, split_name, split_indices):
     actual = test_frame[TARGET_COLUMN].to_numpy(dtype=float)
     train_groups = set(train_frame["vehicle_group"])
     test_groups = set(test_frame["vehicle_group"])
+    # Gom thông tin phân vùng và chỉ số tổng thể trước khi thêm báo cáo phân khúc.
     report = {
         "split": split_name,
         "train_samples": int(len(train_indices)),
@@ -342,6 +371,7 @@ def evaluate_split(dataframe, split_name, split_indices):
     return report
 
 
+# Đánh giá nhiều chiến lược chia rồi huấn luyện mô hình triển khai trên toàn bộ dữ liệu.
 def train():
     dataframe, data_audit = load_and_validate_data()
     print(
@@ -349,12 +379,14 @@ def train():
         f"{data_audit['future_rows_removed']} future rows"
     )
 
+    # Chuẩn bị ba kịch bản kiểm tra ngẫu nhiên, theo thời gian và theo nhóm xe mới.
     split_builders = {
         "random": build_random_split(dataframe),
         "temporal": build_temporal_split(dataframe),
         "unseen_make_model": build_group_split(dataframe),
     }
     evaluations = {}
+    # Chạy cùng quy trình đánh giá cho từng kịch bản chia dữ liệu.
     for split_name, split_indices in split_builders.items():
         print(f"Evaluating Extra Trees with {split_name} split...")
         evaluations[split_name] = evaluate_split(
@@ -369,12 +401,14 @@ def train():
         )
 
     print("Training deployable Extra Trees model on all valid rows...")
+    # Fit lại mô hình dùng khi triển khai bằng toàn bộ bản ghi hợp lệ.
     model = build_model()
     model.fit(dataframe[FEATURE_COLUMNS], dataframe["target_ratio"])
     joblib.dump(model, MODEL_PATH, compress=3)
 
     primary_evaluation = evaluations["temporal"]["overall"]
     random_indices = split_builders["random"]
+    # Dùng đánh giá theo thời gian làm chỉ số chính và lưu toàn bộ báo cáo phụ.
     metrics = {
         "model": "Extra Trees Regressor + TargetEncoder",
         "prediction_target": "gia_ban / gia_goc",
@@ -404,5 +438,6 @@ def train():
     return model, metrics
 
 
+# Chỉ bắt đầu huấn luyện khi tệp được chạy trực tiếp.
 if __name__ == "__main__":
     train()

@@ -11,6 +11,8 @@ import os
 
 from django.core.wsgi import get_wsgi_application
 
+# Chỉ định mô-đun cấu hình trước khi tạo ứng dụng WSGI.
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'car_price_project.settings')
 
+# Tạo callable WSGI để máy chủ web phục vụ dự án.
 application = get_wsgi_application()

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 
+# Lưu đầu vào, kết quả và thông tin truy vết của mỗi lần dự đoán giá.
 class LichSuDuDoan(models.Model):
     user           = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='lich_su_du_doan')
     hang_xe        = models.CharField(max_length=50, verbose_name="Hãng xe")
@@ -19,14 +20,17 @@ class LichSuDuDoan(models.Model):
     thoi_gian      = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian")
     ip_address     = models.GenericIPAddressField(null=True, blank=True)
 
+    # Sắp xếp lịch sử mới nhất trước và đặt tên hiển thị trong trang quản trị.
     class Meta:
         ordering = ['-thoi_gian']
         verbose_name = 'Lịch sử dự đoán'
         verbose_name_plural = 'Lịch sử dự đoán'
 
+    # Trả về mô tả ngắn gồm xe, năm sản xuất và giá dự đoán.
     def __str__(self):
         return f"{self.hang_xe} {self.ten_xe} ({self.nam_san_xuat}) → {self.gia_du_doan:.0f} triệu"
 
+    # Tính tỷ lệ khấu hao so với giá gốc và tránh phép chia cho không.
     @property
     def ty_le_khau_hao(self):
         if self.gia_goc > 0:
@@ -34,6 +38,7 @@ class LichSuDuDoan(models.Model):
         return 0
 
 
+# Lưu thông tin xe do người dùng đăng bán cùng mức giá AI gợi ý.
 class TinDangXe(models.Model):
     TRANG_THAI = [
         ('dang_ban', 'Đang bán'),
@@ -64,20 +69,28 @@ class TinDangXe(models.Model):
     thoi_gian_tao = models.DateTimeField(auto_now_add=True)
     thoi_gian_cap_nhat = models.DateTimeField(auto_now=True)
 
+    # Sắp xếp lịch sử mới nhất trước và đặt tên hiển thị trong trang quản trị.
+    # Sắp xếp tin mới trước và tạo chỉ mục phục vụ truy vấn marketplace.
+    # Sắp xếp lịch sử mới nhất trước và đặt tên hiển thị trong trang quản trị.
     class Meta:
         ordering = ['-thoi_gian_tao']
         verbose_name = 'Tin đăng xe'
         verbose_name_plural = 'Tin đăng xe'
         indexes = [models.Index(fields=['hang_xe', 'ten_xe', 'trang_thai'])]
 
+    # Trả về mô tả ngắn gồm xe, năm sản xuất và giá dự đoán.
+    # Trả về nhãn ngắn gồm xe và giá rao của tin đăng.
+    # Trả về mô tả ngắn gồm xe, năm sản xuất và giá dự đoán.
     def __str__(self):
         return f'{self.hang_xe} {self.ten_xe} - {self.gia_rao:.0f} triệu'
 
+    # Tính chênh lệch tuyệt đối giữa giá rao và giá AI gợi ý.
     @property
     def chenh_lech_ai(self):
         return round(self.gia_rao - self.gia_ai_goi_y, 1)
 
 
+# Lưu đánh giá sao, nội dung và kết quả phân tích cảm xúc của người dùng.
 class DanhGiaXe(models.Model):
     CAM_XUC = [('tich_cuc', 'Tích cực'), ('tieu_cuc', 'Tiêu cực')]
 
@@ -91,6 +104,7 @@ class DanhGiaXe(models.Model):
     diem_cam_xuc = models.FloatField(default=0.5)
     thoi_gian = models.DateTimeField(auto_now_add=True)
 
+    # Ràng buộc mỗi người chỉ đánh giá một tin và số sao nằm từ một đến năm.
     class Meta:
         ordering = ['-thoi_gian']
         constraints = [
@@ -100,10 +114,12 @@ class DanhGiaXe(models.Model):
         verbose_name = 'Đánh giá xe'
         verbose_name_plural = 'Đánh giá xe'
 
+    # Trả về nhãn xe kèm số sao của đánh giá.
     def __str__(self):
         return f'{self.hang_xe} {self.ten_xe} - {self.so_sao}/5'
 
 
+# Lưu ảnh chụp giá xe từ các nguồn công khai để đối chiếu thị trường.
 class GiaThiTruong(models.Model):
     NGUON = [('chotot', 'Chợ Tốt'), ('bonbanh', 'Bonbanh'), ('khac', 'Nguồn khác')]
 
@@ -119,6 +135,7 @@ class GiaThiTruong(models.Model):
     thoi_gian_thu_thap = models.DateTimeField(auto_now=True)
     dang_hoat_dong = models.BooleanField(default=True)
 
+    # Chống trùng tin theo nguồn và tối ưu truy vấn giá đang hoạt động.
     class Meta:
         ordering = ['-thoi_gian_thu_thap']
         constraints = [
@@ -128,5 +145,6 @@ class GiaThiTruong(models.Model):
         verbose_name = 'Giá thị trường'
         verbose_name_plural = 'Giá thị trường'
 
+    # Trả về nguồn thu thập cùng hãng và dòng xe.
     def __str__(self):
         return f'{self.get_nguon_display()}: {self.hang_xe} {self.ten_xe}'

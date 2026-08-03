@@ -5,13 +5,16 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Liên kết mỗi lịch sử dự đoán với tài khoản người dùng nếu có.
 class Migration(migrations.Migration):
 
+    # Phụ thuộc schema lịch sử trước đó và model người dùng đang được cấu hình.
     dependencies = [
         ('predictor', '0002_alter_lichsududoan_options_lichsududoan_do_tin_cay_and_more'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
+    # Thêm khóa ngoại nullable để vẫn giữ lịch sử khi tài khoản bị xóa.
     operations = [
         migrations.AddField(
             model_name='lichsududoan',
