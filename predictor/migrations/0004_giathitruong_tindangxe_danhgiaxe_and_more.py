@@ -5,14 +5,18 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Bổ sung schema marketplace, đánh giá và dữ liệu giá thị trường.
 class Migration(migrations.Migration):
 
+    # Phụ thuộc lịch sử có người dùng và model tài khoản hiện hành.
     dependencies = [
         ('predictor', '0003_lichsududoan_user'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
+    # Tạo ba bảng nghiệp vụ rồi thêm chỉ mục cùng ràng buộc toàn vẹn.
     operations = [
+        # Tạo bảng lưu các mức giá thu thập từ nguồn bên ngoài.
         migrations.CreateModel(
             name='GiaThiTruong',
             fields=[
@@ -37,6 +41,7 @@ class Migration(migrations.Migration):
                 'constraints': [models.UniqueConstraint(fields=('nguon', 'ma_nguon'), name='unique_market_source_listing')],
             },
         ),
+        # Tạo bảng tin đăng xe do người dùng sở hữu.
         migrations.CreateModel(
             name='TinDangXe',
             fields=[
@@ -70,6 +75,7 @@ class Migration(migrations.Migration):
                 'ordering': ['-thoi_gian_tao'],
             },
         ),
+        # Tạo bảng đánh giá gắn với tài khoản và tin đăng.
         migrations.CreateModel(
             name='DanhGiaXe',
             fields=[
@@ -90,14 +96,17 @@ class Migration(migrations.Migration):
                 'ordering': ['-thoi_gian'],
             },
         ),
+        # Tạo chỉ mục phục vụ lọc tin theo xe và trạng thái.
         migrations.AddIndex(
             model_name='tindangxe',
             index=models.Index(fields=['hang_xe', 'ten_xe', 'trang_thai'], name='predictor_t_hang_xe_a6e82d_idx'),
         ),
+        # Giới hạn mỗi người dùng chỉ có một đánh giá trên mỗi tin.
         migrations.AddConstraint(
             model_name='danhgiaxe',
             constraint=models.UniqueConstraint(fields=('nguoi_dung', 'tin_dang'), name='unique_user_listing_review'),
         ),
+        # Bảo đảm số sao luôn nằm trong khoảng một đến năm.
         migrations.AddConstraint(
             model_name='danhgiaxe',
             constraint=models.CheckConstraint(condition=models.Q(('so_sao__gte', 1), ('so_sao__lte', 5)), name='review_rating_between_1_and_5'),

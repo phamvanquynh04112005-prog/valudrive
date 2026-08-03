@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 
+# Ánh xạ trang giao diện và các API của ứng dụng đến hàm xử lý tương ứng.
 urlpatterns = [
     path('',              views.index,         name='index'),
     path('login/',        views.login_view,    name='login'),

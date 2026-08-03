@@ -1,799 +1,505 @@
-# ValuDrive AI — Hệ thống định giá xe ô tô cũ
+# ValuDrive AI — Tài liệu chuyên sâu về ba mô hình AI
 
-ValuDrive AI là ứng dụng web Django hỗ trợ **ước tính giá xe đã qua sử dụng**, so sánh xe, theo dõi lịch sử dự đoán và đăng tin mua bán. Hệ thống hiện dùng **Extra Trees Regressor** làm mô hình định giá chính. Mô hình **CNN 1D + LSTM** được giữ riêng để dự phòng khi Extra Trees không tải được và để trực quan hóa activation cho tài khoản quản trị.
+ValuDrive sử dụng ba pipeline học máy cho hai bài toán khác nhau:
 
-> Kết quả của hệ thống là giá tham khảo phục vụ học tập và hỗ trợ ra quyết định, không phải chứng thư thẩm định giá. Toàn bộ nhãn giá trong tập dữ liệu hiện tại là giá ước lượng, chưa phải giá giao dịch thực tế đã được kiểm chứng độc lập.
+1. **Extra Trees Regressor + TargetEncoder**: mô hình chính để định giá xe cũ.
+2. **CNN 1D + LSTM**: mô hình định giá neural, hiện đóng vai trò dự phòng và phục vụ trực quan hóa cách mạng neural xử lý chuỗi vòng đời xe.
+3. **TF-IDF ký tự + Logistic Regression**: mô hình NLP phân loại đánh giá của người dùng thành tích cực hoặc tiêu cực; mô hình này **không tham gia tính giá xe**.
 
-## Mục lục
+Tài liệu này chỉ tập trung vào dữ liệu, cách học, cách suy luận, kết quả, giới hạn và cách chạy ba mô hình trên.
 
-- [1. Tổng quan chức năng](#1-tổng-quan-chức-năng)
-- [2. Kiến trúc và luồng chạy hiện tại](#2-kiến-trúc-và-luồng-chạy-hiện-tại)
-- [3. Dữ liệu](#3-dữ-liệu)
-- [4. Mô hình định giá chính: Extra Trees](#4-mô-hình-định-giá-chính-extra-trees)
-- [5. Kết quả đánh giá](#5-kết-quả-đánh-giá)
-- [6. Mô hình CNN 1D + LSTM](#6-mô-hình-cnn-1d--lstm)
-- [7. Mô hình phân tích cảm xúc](#7-mô-hình-phân-tích-cảm-xúc)
-- [8. Chức năng web và phân quyền](#8-chức-năng-web-và-phân-quyền)
-- [9. Giá thị trường, crawler và TCO](#9-giá-thị-trường-crawler-và-tco)
-- [10. Cơ sở dữ liệu](#10-cơ-sở-dữ-liệu)
-- [11. Cấu trúc source code và artifact](#11-cấu-trúc-source-code-và-artifact)
-- [12. Cài đặt và chạy dự án](#12-cài-đặt-và-chạy-dự-án)
-- [13. Huấn luyện lại mô hình](#13-huấn-luyện-lại-mô-hình)
-- [14. Kiểm thử](#14-kiểm-thử)
-- [15. Giới hạn và hướng phát triển](#15-giới-hạn-và-hướng-phát-triển)
+## 1. Ba mô hình nằm ở đâu trong quá trình xử lý?
 
-## 1. Tổng quan chức năng
+| Pipeline | Đầu vào | Đầu ra | Vai trò khi ứng dụng chạy |
+|---|---|---|---|
+| Extra Trees | 13 đặc trưng của xe | Tỷ lệ giá còn lại, sau đó quy đổi thành triệu VNĐ | Mô hình định giá chính |
+| CNN 1D + LSTM | Chuỗi vòng đời giả lập gồm 6 bước × 14 đặc trưng | Tỷ lệ giá còn lại, sau đó quy đổi thành triệu VNĐ | Dự phòng khi Extra Trees không nạp được; đồng thời tạo activation cho trang mô hình AI |
+| TF-IDF + Logistic Regression | Nội dung đánh giá bằng tiếng Việt | Nhãn `tich_cuc`/`tieu_cuc` và xác suất tích cực | Phân tích cảm xúc đánh giá, độc lập với giá xe |
 
-Hệ thống cung cấp các nhóm chức năng chính sau:
-
-- Dự đoán giá xe từ hãng, dòng xe, năm sản xuất, số km đã đi, nhiên liệu, hộp số, tình trạng, số chủ sở hữu, xuất xứ và màu xe.
-- Trả về giá dự đoán, khoảng giá ±5%, tỷ lệ khấu hao và độ tin cậy ước tính.
-- Ước tính tổng chi phí sở hữu (TCO) trong 3 hoặc 5 năm.
-- So sánh hai xe trên cùng một màn hình và đối chiếu với mặt bằng giá thị trường nội bộ.
-- Đăng ký, đăng nhập, quản lý tài khoản và lưu lịch sử dự đoán theo người dùng.
-- Thống kê lượt dự đoán, hãng/dòng xe, tình trạng xe, nhiên liệu và chỉ số mô hình.
-- Sàn xe: tìm kiếm tin, đăng bán, sửa/xóa tin của chính mình và nhận mức giá AI gợi ý.
-- Đánh giá xe theo thang 1–5 sao, mỗi người dùng một đánh giá cho mỗi tin, kèm phân tích cảm xúc từ nội dung nhận xét.
-- Phòng mô hình AI dành cho nhân viên quản trị để quan sát activation CNN và trạng thái ẩn LSTM.
-- Trang quản trị Django để quản lý dữ liệu nghiệp vụ.
-
-## 2. Kiến trúc và luồng chạy hiện tại
-
-### 2.1 Thành phần chính
+Luồng chọn mô hình định giá trong `predictor/views.py` là:
 
 ```text
-Trình duyệt
+Thông tin xe
     |
     v
-Django views + templates
-    |
-    +-- Dự đoán giá --------> Extra Trees + TargetEncoder (mô hình chính)
-    |                              |
-    |                              +--> Giá, khoảng giá, khấu hao, độ tin cậy
-    |
-    +-- Dự phòng -----------> CNN 1D + LSTM (khi Extra Trees không tải được)
-    |
-    +-- Phòng mô hình AI ---> Activation CNN/LSTM (chỉ staff)
-    |
-    +-- Đánh giá xe --------> TF-IDF ký tự + Logistic Regression
-    |
-    +-- Tài khoản, lịch sử,
-        sàn xe, giá thị trường ---> SQLite qua Django ORM
+car_extra_trees.pkl nạp thành công?
+    | Có                              | Không
+    v                                  v
+Extra Trees                      car_cnn_lstm.keras nạp được?
+    |                                  | Có
+    v                                  v
+Giá dự đoán                      CNN 1D + LSTM
+                                       |
+                                       v
+                                  Giá dự đoán
 ```
 
-### 2.2 Quy tắc chọn mô hình khi dự đoán
+Hai mô hình định giá không được ensemble, không lấy trung bình và không bỏ phiếu. Khi cả hai artifact đều có mặt, kết quả giá trên website đến từ **Extra Trees**. Mô hình cảm xúc chạy ở một luồng riêng khi người dùng gửi đánh giá.
 
-Khi Django khởi động, các artifact được nạp một lần vào bộ nhớ. Với mỗi yêu cầu định giá:
+## 2. Dữ liệu chung cho hai mô hình định giá
 
-1. Hệ thống chuẩn hóa dữ liệu đầu vào và bổ sung `tuoi_xe`, `km_per_year`.
-2. Nếu `car_extra_trees.pkl` được nạp thành công, hệ thống luôn dùng Extra Trees.
-3. Chỉ khi Extra Trees không khả dụng, hệ thống mới dùng CNN 1D + LSTM làm phương án dự phòng.
-4. Kết quả dự đoán được quy đổi từ tỷ lệ giá trị còn lại sang triệu VND bằng giá gốc tham chiếu của xe.
-5. Nếu người dùng đã đăng nhập, kết quả được lưu vào lịch sử.
+### 2.1 Tập dữ liệu và đơn vị
 
-Không có bước huấn luyện nào diễn ra trong lúc người dùng gửi yêu cầu. Server chỉ suy luận từ các artifact đã được tạo trước đó.
+Hai mô hình đọc `predictor/cars_dataset.csv`. Snapshot hiện tại có **16.845 dòng** và 13 cột nguồn:
 
-## 3. Dữ liệu
-
-### 3.1 Tập dữ liệu hiện tại
-
-File đang dùng để huấn luyện là `predictor/cars_dataset.csv`.
-
-| Thuộc tính | Giá trị hiện tại |
-|---|---:|
-| Số bản ghi hợp lệ | 16.845 |
-| Số hãng | 52 |
-| Số cặp hãng–dòng xe | 790 |
-| Khoảng năm sản xuất | 1985–2026 |
-| Số cột dữ liệu nguồn | 13 |
-| Nhãn `gia_uoc_luong` | 16.845 |
-| Nhãn `gia_giao_dich_thuc` | 0 |
-
-Lần audit được lưu trong `model_metrics.json` hiện không loại thêm dòng nào: 0 dòng sai dữ liệu bắt buộc, 0 năm tương lai và 0 dòng trùng. Con số này mô tả **tập dữ liệu đang lưu hiện tại**, không phải mọi phiên bản dữ liệu trong quá khứ.
-
-### 3.2 Các cột nguồn
-
-| Cột | Ý nghĩa | Đơn vị/kiểu |
+| Nhóm | Cột | Ý nghĩa |
 |---|---|---|
-| `hang_xe` | Hãng sản xuất | Chuỗi |
-| `ten_xe` | Dòng xe | Chuỗi |
-| `nam_san_xuat` | Năm sản xuất | Năm |
-| `km_da_di` | Quãng đường đã đi | km |
-| `nhien_lieu` | Xăng, dầu, điện hoặc hybrid | Chuỗi |
-| `hop_so` | Loại hộp số | Chuỗi |
-| `tinh_trang` | Tình trạng hiện tại của xe | Chuỗi |
-| `so_chu_so_huu` | Số chủ đã sở hữu | Số nguyên |
-| `xuat_xu` | Nguồn gốc xe | Chuỗi |
-| `mau_xe` | Màu xe | Chuỗi |
-| `gia_goc_trieu_vnd` | Giá xe mới tham chiếu | Triệu VND |
-| `gia_ban_trieu_vnd` | Nhãn giá bán dùng để học | Triệu VND |
-| `nguon_gia` | Nguồn gốc của nhãn giá | `gia_uoc_luong` hoặc `gia_giao_dich_thuc` |
+| Danh mục | `hang_xe`, `ten_xe` | Hãng và dòng xe |
+| Danh mục | `nhien_lieu`, `hop_so` | Nhiên liệu và hộp số |
+| Danh mục | `tinh_trang`, `xuat_xu`, `mau_xe` | Tình trạng, xuất xứ và màu xe |
+| Số | `nam_san_xuat` | Năm sản xuất |
+| Số | `km_da_di` | Tổng quãng đường đã đi |
+| Số | `so_chu_so_huu` | Số chủ sở hữu |
+| Số | `gia_goc_trieu_vnd` | Giá gốc/tham chiếu, đơn vị triệu VNĐ |
+| Nhãn | `gia_ban_trieu_vnd` | Giá bán dùng làm nhãn, đơn vị triệu VNĐ |
+| Nguồn nhãn | `nguon_gia` | `gia_uoc_luong` hoặc `gia_giao_dich_thuc` |
 
-`nguon_gia` dùng để bảo toàn nguồn gốc của nhãn. Dữ liệu ước lượng không được mô tả thành giao dịch thật nếu chưa có nguồn và bằng chứng phù hợp.
+Snapshot hiện tại có 16.845/16.845 dòng mang nguồn `gia_uoc_luong`; chưa có dòng `gia_giao_dich_thuc`. Điều này rất quan trọng: mô hình đang học để tái tạo quy luật ước lượng trong dữ liệu nhiều hơn là học trực tiếp từ giao dịch thị trường đã xác minh. Chỉ số test cao vì thế không đồng nghĩa với độ chính xác tương đương trên thị trường thực.
 
-### 3.3 Kiểm tra và đặc trưng dẫn xuất
+`predictor/prepare_cars_dataset.py` giữ lại nguồn của nhãn, loại năm sản xuất ở tương lai, loại bản ghi trùng và chuẩn hóa schema. Khi phải ước lượng giá, script dùng ánh xạ giá theo hãng/dòng cùng hàm khấu hao theo tuổi và số kilomet. `predictor/generate_dataset.py` cũng có thể sinh dữ liệu mô phỏng từ các quy tắc khấu hao. Đây là lý do cần đánh giá mô hình trên dữ liệu giao dịch thật trước khi dùng cho quyết định mua bán thực tế.
 
-Pipeline huấn luyện loại bản ghi thiếu hoặc không hợp lệ, giá không dương, năm sản xuất lớn hơn năm huấn luyện và bản ghi trùng. Sau đó hệ thống tạo thêm:
+### 2.2 Hai đặc trưng dẫn xuất
 
-- `tuoi_xe = nam_hien_tai - nam_san_xuat`.
-- `km_per_year = km_da_di / max(tuoi_xe, 1)`.
-- `target_ratio = gia_ban_trieu_vnd / gia_goc_trieu_vnd`.
-
-Mô hình Extra Trees nhận **13 đặc trưng huấn luyện**: 7 biến phân loại và 6 biến số. Con số 13 này khác với 13 cột nguồn: cột đích và nguồn nhãn không đi vào mô hình, trong khi tuổi xe và km/năm được bổ sung.
-
-## 4. Mô hình định giá chính: Extra Trees
-
-### 4.1 Đầu vào
-
-Bảy biến phân loại:
+Từ dữ liệu nguồn, hệ thống tạo thêm:
 
 ```text
-hang_xe, ten_xe, nhien_lieu, hop_so,
-tinh_trang, xuat_xu, mau_xe
+tuoi_xe    = max(nam_tham_chieu - nam_san_xuat, 0)
+km_per_year = km_da_di / (tuoi_xe + 1)
 ```
 
-Sáu biến số:
+`+1` ở mẫu số ngăn chia cho 0 đối với xe mới. Khi dự đoán hiện tại, `nam_tham_chieu` là năm hệ thống. Khi ước tính giá ở một năm tương lai, code có thể truyền năm tham chiếu khác để tuổi xe thay đổi.
+
+### 2.3 Vì sao mô hình dự đoán tỷ lệ thay vì dự đoán giá trực tiếp?
+
+Cả Extra Trees và CNN–LSTM đều học mục tiêu:
 
 ```text
-nam_san_xuat, km_da_di, so_chu_so_huu,
-gia_goc_trieu_vnd, tuoi_xe, km_per_year
+target_ratio = gia_ban_trieu_vnd / gia_goc_trieu_vnd
 ```
 
-Các biến phân loại được xử lý bằng `TargetEncoder` với 5 fold trong pipeline; các biến số được truyền trực tiếp. Việc đóng gói encoder và mô hình trong cùng `Pipeline` giúp bước suy luận dùng đúng phép biến đổi đã học khi huấn luyện.
-
-### 4.2 TargetEncoder thực hiện công việc gì?
-
-Các thuật toán cây cần đầu vào số, trong khi bảy thuộc tính như hãng xe hoặc dòng xe là chuỗi. Một cách đơn giản là gán Toyota=0, VinFast=1, BMW=2, nhưng các con số này chỉ là mã định danh và vô tình tạo cảm giác có thứ tự. TargetEncoder dùng một cách khác: nó thay mỗi nhóm bằng thống kê của biến mục tiêu trong nhóm đó.
-
-Với một giá trị phân loại `c`, ý tưởng cơ bản là:
+Khi suy luận:
 
 ```text
-encoding(c) ≈ trung bình target_ratio của các mẫu có giá trị c
+ratio_du_doan = clip(model_output, 0.05, 1.20)
+gia_du_doan   = ratio_du_doan × gia_goc
 ```
 
-Giá trị thực tế còn được **làm trơn** về trung bình toàn cục. Nhóm ít mẫu sẽ bị kéo gần mức chung hơn, còn nhóm có nhiều quan sát được phép giữ thống kê riêng mạnh hơn. Project dùng:
+Giới hạn `[0,05; 1,20]` ngăn kết quả âm, quá sát 0 hoặc vượt quá 120% giá gốc. Học tỷ lệ giúp mô hình biểu diễn mức giữ giá/khấu hao trên nhiều phân khúc; giá gốc đóng vai trò neo quy mô tiền. Đổi lại, sai số hoặc thiên lệch trong `gia_goc` truyền thẳng vào giá cuối cùng.
 
-- `smooth="auto"` để scikit-learn tự xác định mức làm trơn.
-- 5 fold và `shuffle=True`, `random_state=42` khi phiên bản scikit-learn hỗ trợ API này.
-- `ColumnTransformer` để TargetEncoder chỉ nhận 7 cột phân loại; 6 cột số dùng `passthrough`.
+Khi website chạy, `gia_goc` không được người dùng nhập trực tiếp. `load_car_options()` lấy **trung vị** `gia_goc_trieu_vnd` của từng cặp hãng–dòng trong dataset. Vì vậy hai xe cùng hãng/dòng dùng chung mốc giá gốc, còn năm, kilomet, tình trạng và các thuộc tính khác chủ yếu tác động lên tỷ lệ còn lại.
 
-Target encoding có nguy cơ rò rỉ nhãn nếu mã của một hàng được tính từ chính target của hàng đó. `TargetEncoder.fit_transform()` trong pipeline thực hiện cross-fitting: chia dữ liệu train thành các fold, mã hóa mỗi fold bằng thống kê học từ các fold còn lại. Khi validation/test hoặc website suy luận, encoder chỉ dùng mapping đã học từ train.
+## 3. Mô hình 1 — Extra Trees Regressor + TargetEncoder
 
-#### TargetEncoder khác LabelEncoder và One-Hot Encoding
+### 3.1 Vai trò
 
-| Phương pháp | Ý nghĩa mã hóa | Ưu điểm | Điểm cần lưu ý trong project |
-|---|---|---|---|
-| LabelEncoder | Gán một số ID cho từng nhóm | Gọn | Tạo thứ tự giả; neural artifact cũ dùng encoder kiểu này nhưng Extra Trees chính không dùng nó |
-| One-Hot | Một cột 0/1 cho mỗi nhóm | Không tạo thứ tự | Có thể tăng mạnh số chiều vì dataset có 790 cặp hãng–dòng |
-| TargetEncoder | Thống kê target của nhóm | Số chiều nhỏ, mang tín hiệu giá | Phải cross-fit và tách train đúng cách để tránh leakage |
-
-TargetEncoder không tự dự đoán giá. Nó chỉ chuyển dữ liệu phân loại thành biểu diễn số giàu tín hiệu để Extra Trees tiếp tục học các phép chia và tương tác.
-
-### 4.3 Extra Trees Regressor hoạt động ra sao?
-
-Một cây hồi quy chia dữ liệu liên tiếp bằng các điều kiện như “năm sản xuất lớn hơn ngưỡng nào”, “tình trạng đã mã hóa nằm bên nào” hoặc “số km vượt mức nào”. Mỗi lá chứa dự đoán trung bình cho các mẫu rơi vào lá đó. Một cây đơn dễ nhạy với dữ liệu train, vì vậy Extra Trees dùng nhiều cây và trung bình hóa.
-
-Với mỗi node, Extra Trees chọn ngẫu nhiên một số ngưỡng ứng viên cho các đặc trưng rồi giữ phép chia tốt nhất trong số ngưỡng ngẫu nhiên đó. Mức ngẫu nhiên cao khiến các cây khác nhau; khi lấy trung bình, sai lệch riêng của từng cây có xu hướng triệt tiêu.
-
-Artifact hiện tại có:
-
-- `n_estimators=150`: 150 cây hồi quy.
-- `min_samples_leaf=3`: mỗi lá cần ít nhất 3 mẫu, giúp hạn chế ghi nhớ một mẫu đơn lẻ.
-- `random_state=42`: cố định chuỗi ngẫu nhiên để có thể tái lập.
-- `n_jobs=-1`: tận dụng các CPU core khi fit/predict ở mức ensemble.
-- `max_features=1.0`: mỗi node có thể xét toàn bộ số đặc trưng trước khi chọn các ngưỡng ngẫu nhiên.
-
-Giả sử mỗi cây trả một tỷ lệ `r_i`, dự đoán ensemble là:
+Đây là mô hình định giá mặc định của dự án, được nạp từ `predictor/car_extra_trees.pkl`. Artifact là một `scikit-learn Pipeline` gồm:
 
 ```text
-r_hat = (r_1 + r_2 + ... + r_150) / 150
-gia_du_doan = clip(r_hat, 0.05, 1.20) × gia_goc
+DataFrame 13 đặc trưng
+    -> ColumnTransformer
+       -> TargetEncoder cho 7 cột danh mục
+       -> giữ nguyên 6 cột số
+    -> ExtraTreesRegressor gồm 150 cây
+    -> tỷ lệ giá còn lại
+    -> nhân với giá gốc
+    -> giá dự đoán (triệu VNĐ)
 ```
 
-Extra Trees phù hợp vì dữ liệu xe là dữ liệu bảng, có tương tác phi tuyến: cùng 50.000 km nhưng tác động đến xe hai năm tuổi có thể khác xe mười năm tuổi; cùng một năm sản xuất nhưng mỗi dòng xe và tình trạng có quy luật khấu hao khác nhau. Mô hình cây học được các tương tác này mà không cần người phát triển viết công thức thủ công cho từng trường hợp.
+### 3.2 Đầu vào thực tế
 
-### 4.4 Cách mô hình tạo giá
-
-Mô hình học `target_ratio`, tức tỷ lệ giá trị còn lại của xe:
+Mô hình nhận đúng 13 đặc trưng:
 
 ```text
-target_ratio = giá bán / giá gốc
-giá dự đoán = target_ratio dự đoán × giá gốc tham chiếu
+7 danh mục:
+hang_xe, ten_xe, nhien_lieu, hop_so, tinh_trang, xuat_xu, mau_xe
+
+6 số:
+nam_san_xuat, km_da_di, so_chu_so_huu, gia_goc_trieu_vnd,
+tuoi_xe, km_per_year
 ```
 
-Extra Trees hiện gồm:
+Các biến như tài khoản người dùng, giá rao trên marketplace, điểm đánh giá, cảm xúc đánh giá và chi phí sở hữu không phải đầu vào của mô hình.
 
-- 150 cây hồi quy.
-- `min_samples_leaf = 3`.
-- `random_state = 42` để kết quả có thể tái lập.
-- Dự đoán cuối là trung bình đầu ra của các cây.
+### 3.3 TargetEncoder biến dữ liệu danh mục thành số như thế nào?
 
-Cách tiếp cận theo tỷ lệ giúp mô hình học quy luật khấu hao giữa các phân khúc giá thay vì chỉ học trực tiếp một mức tiền tuyệt đối.
+Cây quyết định chỉ xử lý số, trong khi các giá trị như `Toyota`, `Tự động` hay `Như mới` là chuỗi. `TargetEncoder` thay từng danh mục bằng một thống kê liên quan đến nhãn `target_ratio`.
 
-### 4.5 Độ tin cậy hiển thị
+Ví dụ trực giác: nếu các xe thuộc một hãng trong tập train thường giữ lại khoảng 70% giá gốc, mã số học được cho hãng đó sẽ gần xu hướng này. Giá trị thực tế còn được **smoothing** với trung bình toàn cục; nhóm ít mẫu bị kéo gần trung bình hơn để hạn chế học thuộc nhiễu.
 
-Hệ thống lấy dự đoán riêng của 150 cây để đo độ phân tán, rồi kết hợp với MAE của bộ temporal test:
+Pipeline cấu hình:
+
+- `smooth="auto"`: tự ước lượng mức làm trơn.
+- cross-fitting 5 fold khi `fit_transform`: mỗi dòng train được mã hóa bằng thống kê học từ các fold khác, giảm rò rỉ trực tiếp nhãn của chính dòng đó.
+- khi suy luận, encoder dùng mapping đã học trên toàn bộ tập train; danh mục chưa từng gặp được đưa về giá trị gần trung bình toàn cục thay vì tạo một cột mới.
+
+Target encoding gọn hơn one-hot encoding khi số hãng/dòng xe lớn và đưa trực tiếp tín hiệu giữ giá vào đặc trưng. Tuy nhiên nó có thể che khuất quan hệ chi tiết nếu một danh mục có quá ít mẫu, và chất lượng mã hóa phụ thuộc mạnh vào chất lượng nhãn.
+
+### 3.4 Extra Trees học quy luật ra sao?
+
+`ExtraTreesRegressor` là tập hợp nhiều cây hồi quy cực kỳ ngẫu nhiên. Mỗi cây liên tục chia dữ liệu thành các vùng, chẳng hạn xe tuổi thấp/cao, kilomet ít/nhiều hoặc mã hãng có mức giữ giá khác nhau. Tại một nút:
+
+1. mô hình xem các đặc trưng ứng viên;
+2. tạo ngẫu nhiên ngưỡng chia cho từng đặc trưng;
+3. chọn phép chia tốt nhất trong các ngưỡng ngẫu nhiên đó theo mức giảm sai số bình phương;
+4. lặp lại cho đến khi đạt điều kiện dừng;
+5. giá trị ở lá là trung bình target của các mẫu rơi vào lá.
+
+Dự đoán cuối cùng là trung bình của 150 cây:
 
 ```text
-uncertainty = sqrt(tree_std² + temporal_MAE²)
-confidence  = (1 - uncertainty / predicted_price) × 100
+ratio_hat = (tree_1(x) + tree_2(x) + ... + tree_150(x)) / 150
 ```
 
-Giá trị được giới hạn trong khoảng 0–99%. Đây là **chỉ báo kỹ thuật nội bộ**, không phải xác suất thống kê rằng giá thị trường chắc chắn nằm trong khoảng dự đoán. Xe có giá thấp hoặc nằm ngoài vùng dữ liệu quen thuộc có thể nhận độ tin cậy thấp hơn.
+Tham số đang dùng trong source:
 
-### 4.6 Mức đóng góp của đặc trưng
+| Tham số | Giá trị | Tác dụng |
+|---|---:|---|
+| `n_estimators` | 150 | Tạo 150 góc nhìn ngẫu nhiên rồi lấy trung bình |
+| `min_samples_leaf` | 3 | Mỗi lá có ít nhất 3 mẫu, giảm học thuộc từng bản ghi |
+| `max_features` | 1.0 | Mỗi lần chia có thể xem toàn bộ đặc trưng |
+| `random_state` | 42 | Tái lập kết quả huấn luyện |
+| `n_jobs` | -1 | Dùng mọi CPU khả dụng |
 
-Feature importance của artifact hiện tại:
+Khác Random Forest, Extra Trees ngẫu nhiên hóa cả ngưỡng chia thay vì luôn tìm ngưỡng tối ưu trên từng đặc trưng. Độ ngẫu nhiên làm các cây bớt tương quan; lấy trung bình nhiều cây thường giảm phương sai và cho kết quả ổn định hơn một cây đơn.
 
-| Đặc trưng | Tỷ trọng |
-|---|---:|
-| Năm sản xuất | 25,03% |
-| Tuổi xe | 22,00% |
-| Tình trạng | 21,54% |
-| Dòng xe | 14,51% |
-| Hãng xe | 6,83% |
-| Số km đã đi | 6,61% |
-| Giá gốc tham chiếu | 1,79% |
-| Xuất xứ | 0,58% |
-| Số chủ sở hữu | 0,47% |
-| Km trung bình/năm | 0,42% |
-| Hộp số | 0,14% |
-| Nhiên liệu | 0,05% |
-| Màu xe | 0,04% |
+### 3.5 Huấn luyện và kiểm tra
 
-Các tỷ trọng phản ánh cách artifact hiện tại phân chia dữ liệu; chúng không chứng minh quan hệ nhân quả giữa thuộc tính và giá xe.
+`predictor/train_extra_trees.py` thực hiện các bước:
 
-### 4.7 Extra Trees đóng góp vào các chức năng nào?
+1. đọc và kiểm tra schema;
+2. ép kiểu số, xóa giá trị thiếu/không hợp lệ, năm tương lai và dòng trùng;
+3. tạo `tuoi_xe`, `km_per_year`, nhóm `hang_xe|ten_xe` và `target_ratio`;
+4. đánh giá độc lập theo ba chiến lược chia dữ liệu;
+5. sau khi đánh giá, huấn luyện lại artifact triển khai trên **toàn bộ dữ liệu hợp lệ**.
 
-Mọi chức năng cần giá đều đi qua `predictor.views.do_predict()`:
+Kết quả đang lưu trong `predictor/model_metrics.json`:
 
-| Chức năng | View/endpoint | Cách sử dụng Extra Trees |
-|---|---|---|
-| Định giá trang chủ | `POST /predict/` | Dự đoán một xe, tính ±5%, khấu hao và lưu lịch sử |
-| So sánh xe | `POST /compare-api/` | Gọi model độc lập cho hai xe rồi so kết quả |
-| Gợi ý giá tin đăng | `POST /marketplace/goi-y-gia/` | Đề xuất giá AI và khoảng giá cho người bán |
-| Chi tiết tin | `/marketplace/<id>/` | Bổ sung giá AI nếu tin chưa có hoặc cần hiển thị |
-| TCO | `POST /tco-estimate/` | Dự đoán trạng thái hiện tại và trạng thái giả định sau 3/5 năm |
-| Phòng Mô hình AI | `GET /model-visualization/data/` | Giá tóm tắt vẫn gọi `do_predict()`; activation lấy riêng từ neural model |
-
-Ở runtime, `PRICE_MODEL_LOADED` được kiểm tra trước. Khi `car_extra_trees.pkl` nạp thành công, Extra Trees luôn tạo giá. CNN/LSTM chỉ được gọi để tạo giá khi Extra Trees không khả dụng. Quy tắc này ngăn hai model tạo ra hai mức giá cạnh tranh trên cùng request.
-
-### 4.8 Extra Trees không làm những gì?
-
-- Không đọc ảnh xe và không phát hiện vết trầy, tai nạn hoặc nội thất.
-- Không phân tích nhận xét; đó là nhiệm vụ của pipeline sentiment.
-- Không tự truy cập Internet hoặc tự cập nhật giá thị trường.
-- Không tự huấn luyện lại khi có tin đăng mới.
-- Feature importance không phải giải thích cục bộ cho một chiếc xe cụ thể.
-
-Muốn giải thích trực tiếp từng dự đoán Extra Trees, hướng phù hợp hơn là bổ sung SHAP hoặc permutation analysis trên đúng pipeline chính, thay vì dùng heatmap CNN/LSTM.
-
-## 5. Kết quả đánh giá
-
-`predictor/train_extra_trees.py` đánh giá đồng thời theo ba cách để tránh chỉ dựa vào một random split thuận lợi.
-
-| Cách đánh giá | Train | Validation | Test | MAE (triệu) | MAPE | RMSE (triệu) | R² |
+| Cách chia | Train | Validation | Test | MAE (triệu) | MAPE | RMSE (triệu) | R² |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Random split | 13.476 | 1.684 | 1.685 | 8,72 | 2,54% | 21,98 | 99,89% |
-| Temporal split, test năm 2026 | 11.134 | 1.538 | 4.173 | 46,21 | 6,08% | 97,37 | 98,85% |
-| Hãng–dòng chưa xuất hiện ở train | 13.626 | — | 3.219 | 26,33 | 5,92% | 45,33 | 99,60% |
+| Ngẫu nhiên | 13.476 | 1.684 | 1.685 | 8,72 | 2,54% | 21,98 | 99,89% |
+| Theo thời gian | 11.134 | 1.538 | 4.173 | 46,21 | 6,08% | 97,37 | 98,85% |
+| Hãng–dòng chưa gặp | 13.626 | 0 | 3.219 | 26,33 | 5,92% | 45,33 | 99,60% |
 
-Temporal split là cơ sở đánh giá chính được ứng dụng dùng để hiển thị chỉ số mô hình. Nó giữ xe năm 2026 làm test, gần hơn với tình huống dự đoán cho nhóm xe mới so với chia ngẫu nhiên.
+Artifact chọn **temporal split** làm kết quả chính: train dùng các năm trước 2025, validation là 2025 và test là 2026 trong snapshot hiện tại. Cách này khó hơn random split và gần tình huống dùng dữ liệu cũ để dự đoán xe ở năm mới hơn.
 
-Kết quả temporal theo phân khúc giá:
+Cách đọc chỉ số:
 
-| Phân khúc giá thật | Số mẫu | MAE (triệu) | MAPE |
-|---|---:|---:|---:|
-| Dưới 300 triệu | 418 | 2,75 | 1,05% |
-| 300–dưới 700 triệu | 2.420 | 26,83 | 6,02% |
-| 700–dưới 1.500 triệu | 477 | 141,89 | 16,42% |
-| Từ 1.500 triệu | 858 | 68,85 | 2,93% |
+- **MAE 46,21 triệu**: trung bình độ lệch tuyệt đối trên test temporal là 46,21 triệu VNĐ.
+- **MAPE 6,08%**: trung bình sai số tuyệt đối tương đối là 6,08%.
+- **RMSE 97,37 triệu**: phạt mạnh các lỗi lớn, cao hơn MAE cho thấy có một số dự đoán sai đáng kể.
+- **R² 98,85%**: mô hình giải thích phần lớn biến thiên giá trong tập test này; R² cao không xóa được thiên lệch do nhãn ước lượng.
 
-### Cách diễn giải đúng các chỉ số
+Không nên chỉ nhìn R² tổng. Báo cáo còn chia theo phân khúc giá, hãng, nguồn nhãn và hãng–dòng đã gặp/chưa gặp. Một số nhóm ít mẫu có R² âm hoặc không xác định; đây là dấu hiệu hiệu năng không đồng đều giữa các phân khúc dù chỉ số tổng cao.
 
-- MAE 46,21 triệu nghĩa là sai lệch tuyệt đối trung bình trên bộ test năm 2026 khoảng 46,21 triệu VND.
-- MAPE 6,08% là sai số phần trăm tuyệt đối trung bình trên cùng bộ test.
-- R² cao cho thấy mô hình giải thích tốt biến thiên của **nhãn trong dataset**, không tự động chứng minh độ chính xác ngoài thị trường.
-- Temporal split đang dựa trên **năm sản xuất**, vì dataset chưa có thời điểm quan sát/giao dịch đầy đủ cho từng mẫu.
-- Do toàn bộ nhãn hiện là giá ước lượng, kết quả này cần được xác nhận lại trên tập giao dịch thật độc lập trước khi triển khai nghiệp vụ.
+### 3.6 Cách tạo “độ tin cậy” trên website
 
-## 6. Mô hình CNN 1D + LSTM
-
-### 6.1 Vai trò hiện tại
-
-CNN 1D + LSTM không phải mô hình định giá ưu tiên. Nó được giữ để:
-
-- Làm phương án dự phòng nếu artifact Extra Trees không tải được.
-- Trực quan hóa cách CNN và LSTM phản ứng với chuỗi vòng đời mô phỏng trên trang dành cho staff.
-- Phục vụ nội dung nghiên cứu và trình bày kiến trúc học sâu của đồ án.
-
-### 6.2 Tạo chuỗi vòng đời
-
-Dataset chỉ chứa snapshot của từng xe, không có lịch sử đo thật qua nhiều thời điểm. Để phù hợp với mô hình chuỗi, hệ thống biến 13 đặc trưng cơ sở thành 6 trạng thái theo tiến trình 0%, 20%, 40%, 60%, 80% và 100% vòng đời hiện tại.
-
-Ở từng bước, quãng đường, tuổi xe và số chủ được nội suy; `km_per_year` được tính lại. Một biến `progress` được nối thêm, tạo tensor đầu vào có kích thước:
+Độ tin cậy không phải xác suất thống kê rằng giá là đúng. Với một xe, hệ thống lấy dự đoán riêng của 150 cây, quy đổi từng tỷ lệ thành giá và tính độ lệch chuẩn:
 
 ```text
-6 bước × 14 đặc trưng
+model_std  = std(gia_cay_1, ..., gia_cay_150)
+test_mae   = MAE chính trong model_metrics.json
+uncertainty = sqrt(model_std² + test_mae²)
+relative_uncertainty = uncertainty / gia_du_doan
+confidence = clip((1 - relative_uncertainty) × 100, 0, 99)
 ```
 
-Chuỗi này là **vòng đời mô phỏng từ một snapshot**, không phải lịch sử bảo dưỡng hay chuỗi giao dịch thực tế.
+Khi các cây bất đồng nhiều hoặc MAE test lớn so với giá xe, điểm giảm. Điểm bị chặn tối đa ở 99 và là heuristic để giao diện biểu diễn mức bất định tương đối, không phải khoảng tin cậy đã hiệu chỉnh theo thống kê.
 
-### 6.3 Kiến trúc
+### 3.7 Mô hình làm tốt việc gì và không biết điều gì?
+
+Extra Trees phù hợp với dữ liệu bảng, học được quan hệ phi tuyến và tương tác như “tuổi cao + kilomet cao + tình trạng kém” mà không cần viết công thức tay. Nó suy luận nhanh, cho phép đo mức bất đồng giữa các cây và ít yêu cầu chuẩn hóa thang số.
+
+Mô hình không tự biết giá thị trường thời gian thực, lịch sử tai nạn, bảo dưỡng, phiên bản option, khu vực, cung cầu, lạm phát hay biến động chính sách nếu các yếu tố đó không có trong dataset. Cây cũng chủ yếu nội suy từ vùng dữ liệu đã thấy; dự đoán cho hãng/dòng hoặc cấu hình quá khác tập train cần được xem là tham khảo.
+
+## 4. Mô hình 2 — CNN 1D + LSTM
+
+### 4.1 Vai trò thật trong hệ thống
+
+Mô hình được lưu tại `predictor/car_cnn_lstm.keras`. Nó có hai vai trò:
+
+- làm mô hình định giá **fallback** khi `car_extra_trees.pkl` không nạp được;
+- cung cấp activation CNN/LSTM cho trang “Phòng mô hình AI” dành cho tài khoản staff.
+
+Khi Extra Trees đang hoạt động, API định giá vẫn trả giá của Extra Trees. Trang trực quan hóa sau đó lấy cùng thông tin xe để chạy neural model và hiển thị activation. Vì vậy heatmap CNN/LSTM giải thích phản ứng nội bộ của mạng neural, nhưng **không phải lời giải thích trực tiếp cho giá Extra Trees đang hiển thị**.
+
+### 4.2 Mã hóa 13 đặc trưng nền
+
+Bảy biến danh mục được đổi thành số bằng `LabelEncoder`; sáu biến số giữ giá trị số. Thứ tự vector nền là:
 
 ```text
-Input (6 × 14)
+0  hang_xe_ma              7  so_chu_so_huu
+1  ten_xe_ma               8  xuat_xu_ma
+2  nam_san_xuat            9  mau_xe_ma
+3  km_da_di               10  gia_goc_trieu_vnd
+4  nhien_lieu_ma          11  tuoi_xe
+5  hop_so_ma              12  km_per_year
+6  tinh_trang_ma
+```
+
+`LabelEncoder` gán mỗi chuỗi một số nguyên. Số này chỉ là mã định danh, không có nghĩa hãng mã 4 “lớn hơn” hãng mã 2. Dùng mã nguyên trong neural network có thể vô tình tạo cảm giác thứ tự; embedding hoặc one-hot là hướng cải tiến phù hợp khi mở rộng mô hình.
+
+Ở runtime, nếu giá trị danh mục chưa có trong encoder, hàm `encode()` trả về `0`. Đây là fallback kỹ thuật, không bảo đảm mã 0 có ý nghĩa “không biết”, nên dự đoán cho danh mục lạ có thể bị kéo về nhóm đầu tiên của encoder.
+
+### 4.3 Từ một ảnh chụp xe thành chuỗi vòng đời 6 bước
+
+Dataset chỉ chứa một ảnh chụp trạng thái hiện tại của mỗi xe, không có lịch sử thật theo thời gian. `build_lifecycle_sequences()` tạo chuỗi giả lập 6 bước với tiến độ:
+
+```text
+progress = [0, 0.2, 0.4, 0.6, 0.8, 1.0]
+```
+
+Ở mỗi bước:
+
+```text
+km(step)       = km_hien_tai × progress
+tuoi(step)     = tuoi_hien_tai × progress
+so_chu(step)   = 1 + max(so_chu_hien_tai - 1, 0) × progress
+km_nam(step)   = km(step) / (tuoi(step) + 1)
+```
+
+Các đặc trưng khác được lặp lại ở cả 6 bước. Một cột `progress` được nối thêm, nên tensor cuối có kích thước:
+
+```text
+(số mẫu, 6 bước, 14 đặc trưng)
+```
+
+Bước đầu biểu diễn trạng thái giả lập lúc xe gần như mới: tuổi 0, km 0, một chủ. Bước cuối đúng với tuổi, km và số chủ hiện tại. Đây là **quỹ đạo nội suy nhân tạo**, không phải sáu lần quan sát lịch sử thực của xe. CNN và LSTM vì vậy đang học trên quy luật tạo chuỗi do lập trình viên thiết kế.
+
+Sau khi tạo chuỗi, `StandardScaler` đã fit trên các bước thuộc tập train chuẩn hóa từng đặc trưng. Tỷ lệ `gia_ban/gia_goc` cũng được một `StandardScaler` riêng chuẩn hóa trước khi làm nhãn cho mạng.
+
+### 4.4 Kiến trúc mạng
+
+```text
+Input (6, 14)
     |
-    +--> GaussianNoise(0,02)
+    v
+GaussianNoise(0.02) — chỉ hoạt động khi training
     |
-    +--> Conv1D(64, kernel=2) --> BatchNorm
-    |    --> Conv1D(32, kernel=2) --> GlobalAveragePooling --> 32 số
-    |
-    +--> LSTM(48, dropout=0,1) ---------------------------> 48 số
-    |
-    +--> Trạng thái cuối của chuỗi -----------------------> 14 số
-                                                               |
-                            Ghép thành vector 94 chiều <--------+
-                                      |
-                          Dense(64, L2) --> Dropout(0,15)
-                                      |
-                                  Dense(32)
-                                      |
-                                  Dense(1)
-                                      |
-                           Tỷ lệ giá trị còn lại
+    +---------------- CNN branch ----------------+
+    | Conv1D(64, kernel=2, same, ReLU)            |
+    | BatchNormalization                          |
+    | Conv1D(32, kernel=2, same, ReLU)            |
+    | GlobalAveragePooling1D -> vector 32         |
+    |                                             |
+    +---------------- LSTM branch ----------------+
+    | LSTM(48, dropout=0.1) -> vector 48          |
+    |                                             |
+Input đã scale -> lấy bước cuối -> vector 14 -----+
+                                                  |
+                                                  v
+                                      Concatenate: 32 + 48 + 14 = 94
+                                                  |
+                                      Dense(64, ReLU, L2=1e-5)
+                                                  |
+                                      Dropout(0.15)
+                                                  |
+                                      Dense(32, ReLU)
+                                                  |
+                                      Dense(1) -> ratio đã scale
 ```
 
-Hai nhánh CNN và LSTM nhận cùng tensor đã chuẩn hóa sau `GaussianNoise` và chạy **song song**; kiến trúc thực tế không nối output CNN vào input LSTM. Nhánh trạng thái cuối là đường tắt lấy trực tiếp bước thứ sáu từ input sạch trước nhiễu.
+Ý nghĩa từng nhánh:
 
-#### GaussianNoise — tạo nhiễu nhỏ khi huấn luyện
+- **CNN 1D** dùng cửa sổ hai bước liền nhau để phát hiện mẫu biến đổi cục bộ dọc vòng đời giả lập, chẳng hạn tốc độ tăng kilomet đi cùng tăng tuổi. Hai lớp convolution tạo đặc trưng bậc cao hơn; global average pooling gom sáu bước thành 32 giá trị.
+- **LSTM** đọc sáu bước theo thứ tự và cập nhật trạng thái nhớ qua các cổng input, forget và output. Vector 48 chiều cuối tóm tắt toàn bộ quỹ đạo từ bước đầu đến hiện tại.
+- **Latest-state branch** chuyển thẳng 14 giá trị ở bước cuối vào phần quyết định. Nhánh này giúp mạng không phải nén mất các thông tin hiện tại quan trọng chỉ qua CNN/LSTM.
+- **Dense head** hợp nhất ba góc nhìn để hồi quy một tỷ lệ giá còn lại.
 
-`GaussianNoise(0.02)` cộng nhiễu Gaussian rất nhỏ vào tensor trong lúc train. Mục tiêu là buộc model không phụ thuộc tuyệt đối vào một giá trị chính xác của dữ liệu mô phỏng và cải thiện khả năng tổng quát. Khi `training=False`, lớp này không làm thay đổi đầu vào.
+### 4.5 Cách huấn luyện
 
-#### Nhánh CNN1D — tìm mẫu cục bộ
+`predictor/train_model.py` dùng random split 80% train, 10% validation, 10% test với `random_state=42`. Scaler chỉ fit trên train để tránh dùng thống kê test.
 
-CNN1D trượt kernel dọc theo **trục sáu mốc vòng đời**, không trượt trên chiều cao/rộng của ảnh. Với kernel kích thước 2, mỗi phép tích chập quan sát hai mốc liền nhau. Một activation có thể viết giản lược:
+Các thiết lập chính:
 
-```text
-z[t, f] = bias[f] + Σ(kernel[k, feature, f] × x[t+k, feature])
-a[t, f] = ReLU(z[t, f])
-```
+| Thành phần | Cấu hình |
+|---|---|
+| Optimizer | Adam, learning rate ban đầu `1e-3` |
+| Loss | Huber loss |
+| Metric lúc fit | MAE trên target đã scale |
+| Epoch tối đa | 80 |
+| Batch size | 128 |
+| Early stopping | dừng sau 8 epoch `val_loss` không cải thiện, khôi phục trọng số tốt nhất |
+| Giảm learning rate | sau 4 epoch không cải thiện, nhân 0,5; tối thiểu `1e-5` |
 
-- `Conv1D(64, kernel_size=2)` tạo 64 bộ dò mẫu cấp đầu.
-- `BatchNormalization` ổn định phân bố activation trong train.
-- `Conv1D(32, kernel_size=2)` tổng hợp thành 32 kênh cấp cao hơn.
-- `GlobalAveragePooling1D` lấy trung bình mỗi kênh qua trục thời gian, tạo vector 32 chiều.
+Huber loss xử lý lỗi nhỏ gần giống squared error nhưng tăng gần tuyến tính với lỗi lớn, nhờ đó ít bị outlier chi phối hơn MSE thuần. Gaussian noise, dropout và L2 regularization cùng hạn chế việc học thuộc tập train.
 
-Một filter có thể phản ứng với tổ hợp như tuổi và km cùng tăng, số chủ thay đổi, hoặc tốc độ tích lũy km thay đổi giữa hai mốc. Không nên gán thủ công “filter 5 là tuổi xe”: ý nghĩa filter được học từ dữ liệu và thường là tổ hợp nhiều đặc trưng.
+Khi test, output được inverse-transform về tỷ lệ, chặn trong `[0,05; 1,20]`, rồi nhân giá gốc.
 
-#### Nhánh LSTM — giữ quan hệ theo thứ tự
+### 4.6 Kết quả artifact neural
 
-LSTM đọc lần lượt sáu vector 14 chiều. Ở mỗi bước `t`, nó cập nhật cổng quên, cổng ghi, ứng viên bộ nhớ và cổng xuất:
+`predictor/neural_model_metrics.json` đang ghi:
 
-```text
-f_t = sigmoid(W_f x_t + U_f h_(t-1) + b_f)
-i_t = sigmoid(W_i x_t + U_i h_(t-1) + b_i)
-g_t = tanh   (W_g x_t + U_g h_(t-1) + b_g)
-c_t = f_t ⊙ c_(t-1) + i_t ⊙ g_t
-o_t = sigmoid(W_o x_t + U_o h_(t-1) + b_o)
-h_t = o_t ⊙ tanh(c_t)
-```
-
-Ý nghĩa trực quan:
-
-- `f_t` quyết định phần bộ nhớ cũ cần giữ hoặc quên.
-- `i_t` quyết định mức thông tin mới được ghi.
-- `c_t` là bộ nhớ tích lũy.
-- `o_t` quyết định phần bộ nhớ được đưa ra trạng thái ẩn.
-- `h_t` là biểu diễn LSTM mà heatmap đang quan sát.
-
-Nhánh có 48 memory unit và `dropout=0.1`, trả vector cuối 48 chiều cho dự đoán. Một probe LSTM riêng có cùng cấu hình và trọng số được dựng ở runtime với `return_sequences=True` để trả đủ sáu trạng thái `h_t` cho heatmap; probe không phải một model được huấn luyện lại.
-
-#### Trạng thái hiện tại và tầng hợp nhất
-
-Ngoài hai nhánh học đặc trưng, model lấy trực tiếp vector ở mốc thứ sáu, gồm 14 số. Ba nguồn được ghép:
-
-```text
-32 số CNN + 48 số LSTM + 14 số trạng thái cuối = 94 số
-```
-
-Vector 94 chiều đi qua `Dense(64)` có L2 regularization, `Dropout(0.15)`, `Dense(32)` và `Dense(1)`. Output là target ratio đã scale; `target_scaler.inverse_transform()` đưa nó về tỷ lệ gốc trước khi nhân giá tham chiếu.
-
-CNN1D góp phần phát hiện mẫu biến đổi cục bộ; LSTM góp phần tóm tắt thứ tự và tác động tích lũy; trạng thái cuối giữ thông tin hiện tại chưa bị nén. Tuy nhiên cả ba chỉ học từ chuỗi vòng đời được tái tạo, không phải lịch sử đo thực.
-
-#### Khi neural model làm fallback
-
-Nếu Extra Trees không nạp được nhưng neural artifact sẵn sàng, `do_predict()` dùng CNN/LSTM để tạo target ratio. Độ bất định neural được ước tính bằng 20 lần forward pass với `training=True`, khiến dropout hoạt động; độ lệch chuẩn giữa 20 mức giá được kết hợp với MAE đã lưu. Kỹ thuật này là Monte Carlo Dropout và cũng chỉ tạo heuristic confidence, không phải khoảng tin cậy đã hiệu chỉnh.
-
-### 6.4 Kết quả artifact neural riêng
-
-Các chỉ số trong `neural_model_metrics.json` thuộc lần huấn luyện CNN/LSTM riêng, không phải kết quả của Extra Trees:
-
-| Chỉ số | Giá trị |
+| Thuộc tính | Giá trị |
 |---|---:|
-| Tổng mẫu của lần huấn luyện | 17.096 |
-| Train / Validation / Test | 13.676 / 1.710 / 1.710 |
-| Số bước chuỗi | 6 |
-| Số đặc trưng mỗi bước | 14 |
-| Số epoch | 74 |
-| MAE | 24,85 triệu VND |
+| Số mẫu | 17.096 |
+| Train / validation / test | 13.676 / 1.710 / 1.710 |
+| Epoch đã chạy | 74 |
+| MAE | 24,85 triệu VNĐ |
 | MAPE | 7,81% |
 | R² | 99,65% |
+| Thời điểm train | 2026-07-31 09:40:19 |
 
-Các số liệu này được giữ để truy vết artifact neural cũ. Không so sánh trực tiếp với temporal test của Extra Trees nếu không nêu rõ hai mô hình dùng cách chia dữ liệu khác nhau.
+Metadata neural có 17.096 mẫu trong khi dataset hiện tại có 16.845 mẫu; artifact này được huấn luyện trên snapshot cũ hơn. Ngoài ra neural dùng random split, còn chỉ số chính của Extra Trees dùng temporal split. Vì khác dữ liệu và cách chia, không thể dựa vào bảng này để tuyên bố CNN–LSTM tốt hơn hay kém hơn Extra Trees. Muốn so sánh công bằng phải cố định cùng snapshot, cùng train/validation/test và cùng báo cáo theo phân khúc.
 
-### 6.5 Cách đọc trang Mô hình AI
+### 4.7 Độ tin cậy khi neural làm fallback
 
-- Heatmap CNN có 6 hàng theo các mốc vòng đời và hiển thị 16 filter nổi bật trong tổng số 32 filter của tầng được quan sát.
-- Màu cyan biểu diễn độ mạnh activation sau ReLU; ô sáng hơn nghĩa là filter phản ứng mạnh hơn tại mốc đó.
-- Heatmap LSTM có 6 hàng và hiển thị 16 memory unit nổi bật trong tổng số 48 unit.
-- Màu cyan/cam thể hiện dấu và độ lớn tương đối của trạng thái ẩn `h(t)`, không phải giá xe hoặc xác suất.
+Code lặp cùng input 20 lần và gọi mạng với `training=True`. Khi đó Dropout và GaussianNoise tạo các forward pass ngẫu nhiên; BatchNormalization cũng chạy ở chế độ training. Sau khi đổi 20 output thành giá, hệ thống tính độ lệch chuẩn và kết hợp với MAE test bằng cùng công thức của Extra Trees.
 
-Trang API trực quan hóa gọi hàm định giá chung nên con số giá có thể đến từ Extra Trees, trong khi heatmap vẫn được trích từ CNN/LSTM. Vì vậy, **heatmap neural không phải lời giải thích cho quyết định giá của Extra Trees**.
+Cách này gần với Monte Carlo Dropout và cho một chỉ báo về độ nhạy của mạng trước nhiễu/ngẫu nhiên. Nó vẫn chỉ là heuristic, chưa phải khoảng dự đoán được calibration. Việc bật đồng thời GaussianNoise và BatchNormalization cũng có nghĩa độ phân tán không chỉ đến từ dropout.
 
-#### 6.5.1 Dữ liệu được gửi từ giao diện
+### 4.8 Cách hiểu heatmap CNN và LSTM
 
-Trang `/model-visualization/` chỉ cho tài khoản `is_staff`. JavaScript đọc hãng, dòng, năm, km, nhiên liệu, hộp số, tình trạng, số chủ, xuất xứ và màu rồi tạo query string đến:
+API trực quan hóa lấy output lớp `cnn_conv_2` và dựng một LSTM probe có cùng trọng số nhưng `return_sequences=True`. Với mỗi nhánh, code chọn 16 filter/unit có trung bình trị tuyệt đối activation lớn nhất rồi trả ma trận `6 × 16`.
 
-```text
-GET /model-visualization/data/?hang_xe=...&ten_xe=...&...
-```
+- Mỗi **hàng** là một bước của chuỗi vòng đời giả lập.
+- Mỗi **cột CNN** là activation của một filter convolution được chọn.
+- Mỗi **cột LSTM** là trạng thái của một unit LSTM được chọn.
+- Màu đậm/nhạt biểu diễn cường độ activation sau chuẩn hóa giao diện, không phải số tiền và không phải phần trăm đóng góp vào giá.
 
-Backend kiểm tra hãng–dòng, giới hạn năm, `0 ≤ km ≤ 1.000.000`, `1 ≤ số chủ ≤ 10` và các lựa chọn phân loại. Sau validation, nó tạo chuỗi 6 × 14, scale bằng `neural_preprocessor.pkl`, chạy neural model và trả JSON gồm thông tin xe, giá, timeline, ma trận CNN, ma trận LSTM và metrics neural.
+Heatmap cho biết mạng phản ứng khác nhau như thế nào qua sáu bước. Nó không chứng minh quan hệ nhân quả, không phải feature importance và không thể cho kết luận “ô này làm giá tăng X triệu”. Muốn giải thích đóng góp đầu vào cần thêm phương pháp như permutation importance, SHAP hoặc Integrated Gradients và phải kiểm chứng riêng.
 
-#### 6.5.2 Vì sao chỉ có 16 cột trên mỗi heatmap?
+### 4.9 Điểm mạnh và giới hạn
 
-Tầng CNN quan sát có 32 filter và LSTM có 48 unit. Để giao diện không quá dày, hàm `normalize_activation_matrix()` tính:
+Mạng có thể học đồng thời mẫu cục bộ và quan hệ có thứ tự, đồng thời latest-state branch giữ thông tin hiện tại. Tuy nhiên chỉ có 6 bước giả lập từ một snapshot nên lợi thế “học chuỗi thời gian” còn hạn chế. Mã danh mục dạng số nguyên, fallback danh mục lạ về 0 và dataset nhãn ước lượng là ba nguồn rủi ro chính. Một mô hình neural phức tạp cũng khó giải thích, tốn tài nguyên và phụ thuộc TensorFlow hơn mô hình cây.
 
-```text
-score_j = mean_t(abs(activation[t, j]))
-```
+## 5. Mô hình 3 — TF-IDF ký tự + Logistic Regression
 
-Sau đó chọn 16 filter/unit có score lớn nhất và sắp xếp giảm dần. Vì vậy:
+### 5.1 Bài toán và dữ liệu
 
-- `F19` nghĩa là filter mang chỉ số 19 trong tầng CNN, không phải “đặc trưng số 19”.
-- `U23` nghĩa là unit 23 của LSTM, không phải “thuộc tính số 23”.
-- Thứ tự cột có thể thay đổi theo chiếc xe vì nhóm nổi bật được chọn lại cho mỗi response.
-
-#### 6.5.3 Cách đọc hàng và animation
-
-- Hàng 1: 0% vòng đời, km và tuổi gần điểm bắt đầu mô phỏng.
-- Hàng 2–5: 20%, 40%, 60%, 80%.
-- Hàng 6: 100%, tương ứng snapshot người dùng nhập.
-- Timeline dưới cùng hiển thị km và tuổi ở từng mốc; nhấn vào mốc để dừng.
-- Viền đậm bao quanh hàng hiện tại.
-- Hàng đã đi qua dùng alpha khoảng 55%; hàng chưa đến chỉ khoảng 12%; điều này là hiệu ứng phát lại, không phải độ tin cậy.
-- Nút restart, play/pause và tốc độ 1× chỉ điều khiển animation, không chạy lại huấn luyện.
-
-#### 6.5.4 Cách đọc màu CNN
-
-JavaScript tìm cực đại trị tuyệt đối trong ma trận CNN rồi chuẩn hóa màu theo ma trận hiện tại:
+Pipeline NLP đọc `predictor/sentiment_dataset.csv`, gồm 80 câu tiếng Việt được gán nhãn cân bằng:
 
 ```text
-strength = min(abs(value) / max_abs_in_matrix, 1)
+40 tich_cuc
+40 tieu_cuc
 ```
 
-CNN dùng ReLU nên activation được hiển thị không âm:
+Đầu vào là `noi_dung`; đầu ra gồm:
 
-- Cyan đậm/sáng: activation tương đối lớn; filter phát hiện mẫu phù hợp mạnh ở mốc đó.
-- Cyan nhạt: activation nhỏ hoặc hàng đang bị giảm alpha vì animation.
-- Màu trắng/xám nền không có nghĩa dữ liệu bị thiếu.
-- Không so độ đậm tuyệt đối giữa hai xe khác nhau vì mỗi response có thang `max_abs` riêng.
-
-Đường cyan ở mép trên lấy trung bình `abs(value)` của các cột theo từng hàng rồi chuẩn hóa về chiều cao nhỏ. Nó cho thấy “mức hoạt động tổng hợp” giữa sáu mốc, không phải giá dự đoán.
-
-#### 6.5.5 Cách đọc màu LSTM
-
-LSTM có giá trị âm và dương:
-
-- Cam: `h_t ≥ 0`.
-- Cyan/xanh lam đậm: `h_t < 0`.
-- Màu càng đậm: trị tuyệt đối của trạng thái ẩn càng lớn so với cực đại của chính ma trận.
-- Gần trắng: trạng thái gần 0 hoặc giảm alpha bởi animation.
-
-Dấu âm không có nghĩa “tác động xấu”, dấu dương không đồng nghĩa “làm tăng giá”. Một unit đi vào tầng Dense cùng 93 giá trị khác; trọng số Dense mới quyết định cách dấu và độ lớn được sử dụng. Heatmap không hiển thị trực tiếp các cổng input/forget/output hoặc cell state `c_t`.
-
-Đường cam phía trên cũng chỉ là trung bình trị tuyệt đối theo mốc. Nó giúp nhìn thời điểm LSTM thay đổi mạnh, không cho biết unit nào làm giá tăng hay giảm.
-
-#### 6.5.6 Cách diễn đạt trang Mô hình AI khi thuyết trình
-
-Có thể trình bày theo bốn bước:
-
-1. “Trước hết đọc theo hàng: đây là sáu mốc vòng đời mô phỏng từ 0% đến 100%.”
-2. “Sau đó đọc theo cột: F là filter CNN, U là memory unit LSTM; hệ thống chỉ chọn 16 cột nổi bật.”
-3. “CNN dùng cyan để biểu diễn độ mạnh activation. LSTM dùng cam cho trạng thái ẩn dương và cyan cho trạng thái âm; độ đậm chỉ có ý nghĩa tương đối trong ma trận.”
-4. “Heatmap cho thấy neural model xử lý chuỗi như thế nào, nhưng không giải thích trực tiếp giá Extra Trees đang được ưu tiên.”
-
-#### 6.5.7 Những kết luận không được rút ra từ heatmap
-
-- Không nói một ô là mức đóng góp theo triệu VND.
-- Không gọi màu cam là “giá tăng” và cyan là “giá giảm”.
-- Không suy ra quan hệ nhân quả giữa một filter/unit và thuộc tính xe.
-- Không so cường độ màu tuyệt đối giữa hai lần chạy khác nhau.
-- Không gọi sáu hàng là sáu lần giao dịch thật.
-- Không dùng heatmap neural để giải thích quyết định của Extra Trees.
-
-## 7. Mô hình phân tích cảm xúc
-
-Phân tích nội dung đánh giá là pipeline độc lập với các mô hình định giá. Nó chỉ chạy khi người dùng gửi nhận xét cho một tin xe.
-
-### 7.1 Dữ liệu vào và đầu ra
-
-Đầu vào là `noi_dung`, chuỗi tiếng Việt không rỗng, tối đa 1.000 ký tự theo form/model. Đầu ra gồm:
-
-- `cam_xuc`: `tich_cuc` hoặc `tieu_cuc`.
+- `cam_xuc`: `tich_cuc` nếu xác suất tích cực từ 0,5 trở lên, ngược lại là `tieu_cuc`;
 - `diem_cam_xuc`: xác suất của lớp `tich_cuc`, làm tròn 4 chữ số.
-- Số sao 1–5 không do AI dự đoán; đó là lựa chọn trực tiếp của người dùng.
 
-Luồng tổng quát:
+Điểm này không phải điểm sao và không đi vào hai mô hình giá. Khi một đánh giá được tạo/cập nhật, `review_create_view()` gọi `analyze_sentiment()` rồi lưu nhãn và điểm vào cơ sở dữ liệu.
 
-```text
-Nội dung nhận xét
-    → TF-IDF character n-grams
-    → Logistic Regression
-    → xác suất tich_cuc
-    → ngưỡng 0,5
-    → tich_cuc / tieu_cuc
-```
+### 5.2 TF-IDF character n-gram tạo đặc trưng như thế nào?
 
-### 7.2 TF-IDF character n-gram hoạt động ra sao?
-
-`TfidfVectorizer` dùng cấu hình thực tế:
+`TfidfVectorizer` dùng:
 
 ```python
-TfidfVectorizer(
-    analyzer="char_wb",
-    ngram_range=(2, 5),
-    min_df=1,
-    sublinear_tf=True,
-)
+analyzer="char_wb"
+ngram_range=(2, 5)
+min_df=1
+sublinear_tf=True
 ```
 
-`char_wb` đệm khoảng trắng ở biên từ rồi tạo n-gram ký tự **bên trong từ**. Với một cụm ký tự `g` trong văn bản `d`, TF-IDF có thể hiểu giản lược:
+Pipeline tách từng từ theo ranh giới khoảng trắng rồi tạo các chuỗi ký tự dài 2 đến 5 bên trong ranh giới từ. Ví dụ, từ “tốt” có thể đóng góp các mảnh như `tố`, `ốt`, `tốt` cùng các biến thể có đệm biên.
 
-```text
-tf(g,d)  = mức xuất hiện của g trong d
-idf(g)   = log((1 + số văn bản) / (1 + số văn bản chứa g)) + 1
-tfidf    = tf × idf
-```
+Với mỗi n-gram, TF-IDF tăng trọng số khi mảnh xuất hiện trong câu nhưng hiếm trên toàn bộ tập dữ liệu. `sublinear_tf=True` thay tần suất thô bằng dạng gần `1 + log(tf)`, nên lặp lại một cụm quá nhiều lần không làm trọng số tăng tuyến tính. Vector cuối mặc định được chuẩn hóa L2.
 
-`sublinear_tf=True` thay tần suất thô bằng `1 + log(tf)` khi `tf > 0`, giảm việc một cụm lặp nhiều lần thống trị vector. `min_df=1` phù hợp tập nhỏ vì không bỏ các cụm chỉ xuất hiện một lần.
+Đặc trưng ký tự phù hợp với tập tiếng Việt nhỏ vì:
 
-Character n-gram hữu ích với nhận xét tiếng Việt vì:
+- không cần tokenizer tách từ chuyên dụng;
+- nhận ra hậu tố, biến thể gõ và một phần lỗi chính tả;
+- các cụm như “rất tốt”, “tệ”, “êm”, “lỗi” tạo ra mẫu ký tự khác nhau.
 
-- Chịu được một phần lỗi chính tả hoặc thiếu dấu.
-- Nhận ra tiền tố/hậu tố và biến thể từ.
-- Không phụ thuộc hoàn toàn vào bộ tách từ tiếng Việt.
-- Giữ được tín hiệu trong từ ngắn hoặc cách viết không đồng nhất.
+Đổi lại, mô hình khó hiểu ngữ cảnh dài, phủ định phức tạp, châm biếm hoặc câu vừa khen vừa chê.
 
-Đổi lại, vector có thể có rất nhiều chiều và một số cụm ký tự khó diễn giải bằng mắt.
+### 5.3 Logistic Regression tạo xác suất ra sao?
 
-### 7.3 Logistic Regression phân loại như thế nào?
-
-Cấu hình thực tế:
-
-```python
-LogisticRegression(
-    C=4,
-    max_iter=1000,
-    random_state=42,
-)
-```
-
-Model nhận vector sparse `x` từ TF-IDF, tính:
+Sau TF-IDF, mỗi câu là vector thưa `x`. Bộ phân loại học trọng số `w` và bias `b`; trực giác cho lớp tích cực là:
 
 ```text
 z = w·x + b
-P(tich_cuc | x) = 1 / (1 + exp(-z))
+p(tich_cuc | x) = 1 / (1 + exp(-z))
 ```
 
-`C=4` là nghịch đảo cường độ regularization: C lớn hơn cho phép trọng số linh hoạt hơn, nhưng cũng có thể tăng nguy cơ overfit trên tập nhỏ. `max_iter=1000` cho solver đủ số vòng hội tụ.
+N-gram có trọng số dương đẩy xác suất về tích cực; trọng số âm đẩy về tiêu cực. Pipeline dùng `LogisticRegression(C=4, max_iter=1000, random_state=42)`. `C=4` tương ứng regularization L2 nhẹ hơn mức mặc định `C=1`, cho phép mô hình bám dữ liệu hơn nhưng vẫn phạt trọng số quá lớn.
 
-Tên “Logistic Regression” dễ gây nhầm. Trong project, thuật toán này **không hồi quy giá**. Nó mô hình hóa log-odds/xác suất lớp và hoạt động như bộ phân loại nhị phân.
+So với luật dò từ khóa, Logistic Regression kết hợp bằng chứng của nhiều n-gram và cho xác suất. Tuy nhiên xác suất trên tập dữ liệu 80 câu chưa được calibration, nên `0,90` không nên được hiểu là bảo đảm 90% đúng ngoài thực tế.
 
-`analyze_sentiment()` đọc `predict_proba()`, tìm đúng vị trí của lớp `tich_cuc` trong `classes_`, rồi áp ngưỡng:
+### 5.4 Huấn luyện, đánh giá và refit
 
-```text
-positive_probability >= 0.5 → tich_cuc
-positive_probability <  0.5 → tieu_cuc
-```
+`predictor/train_sentiment.py` chia dữ liệu có stratify thành 75% train và 25% holdout với seed 42. Pipeline đầu tiên được fit trên train và đạt:
 
-### 7.4 Huấn luyện và đánh giá
+| Thuộc tính | Giá trị |
+|---|---:|
+| Tổng mẫu | 80 |
+| Holdout | 20 |
+| Accuracy holdout | 75% |
 
-`sentiment_dataset.csv` hiện có 80 câu. Script dùng:
+Sau khi đo accuracy, code **fit lại trên toàn bộ 80 câu** rồi mới lưu `sentiment_model.pkl`. Nhờ vậy artifact triển khai tận dụng toàn bộ dữ liệu, nhưng không còn một tập test độc lập mới để đánh giá artifact cuối. Với chỉ 20 câu holdout, một câu đúng/sai làm accuracy thay đổi 5 điểm phần trăm; con số 75% chỉ mô tả bản demo nhỏ.
 
-- `train_test_split(test_size=0.25, random_state=42, stratify=labels)`.
-- 60 câu train và 20 câu holdout trong bước đánh giá.
-- Accuracy holdout hiện tại: 75%.
-- Sau khi ghi accuracy, pipeline được fit lại trên đủ 80 câu rồi lưu thành `sentiment_model.pkl`.
+Nếu artifact không nạp được, `analyze_sentiment()` trả fallback `('tich_cuc', 0.5)`. Đây là giá trị mặc định để ứng dụng tiếp tục chạy, không phải kết quả do AI suy luận; khi vận hành cần theo dõi trạng thái nạp model để tránh lưu nhãn mặc định như dự đoán thật.
 
-Artifact và metrics:
+### 5.5 Mô hình làm được gì và chưa làm được gì?
 
-| File | Vai trò |
+Pipeline phù hợp cho demo phân loại nhanh các câu khen/chê tương đối rõ. Nó nhẹ, suy luận nhanh và có thể xem trực tiếp trọng số n-gram. Nó chưa đủ dữ liệu để bao phủ tiếng lóng, sai chính tả đa dạng, phủ định, châm biếm, nhiều chủ đề hoặc thay đổi miền dữ liệu. Mô hình cũng không dùng số sao để phân loại và hoàn toàn không điều chỉnh giá dự đoán.
+
+## 6. Artifact và source code liên quan trực tiếp
+
+| Tệp | Chức năng |
 |---|---|
-| `sentiment_model.pkl` | Pipeline TF-IDF + Logistic Regression đã fit |
-| `sentiment_metrics.json` | Tên model, số mẫu, holdout và accuracy |
+| `predictor/cars_dataset.csv` | Dữ liệu của hai mô hình định giá |
+| `predictor/prepare_cars_dataset.py` | Chuẩn hóa dữ liệu và giữ nguồn nhãn giá |
+| `predictor/train_extra_trees.py` | Huấn luyện, đánh giá và lưu Extra Trees |
+| `predictor/car_extra_trees.pkl` | Pipeline Extra Trees đang triển khai |
+| `predictor/model_metrics.json` | Audit và chỉ số theo nhiều cách chia của Extra Trees |
+| `predictor/neural_features.py` | Tạo và scale chuỗi vòng đời 6 bước |
+| `predictor/train_model.py` | Huấn luyện CNN 1D + LSTM |
+| `predictor/car_cnn_lstm.keras` | Trọng số và kiến trúc neural model |
+| `predictor/neural_preprocessor.pkl` | Feature scaler, target scaler và kích thước tensor |
+| `predictor/encoders.pkl` | LabelEncoder cho bảy cột danh mục của neural model |
+| `predictor/neural_model_metrics.json` | Chỉ số của artifact neural |
+| `predictor/sentiment_dataset.csv` | 80 câu gán nhãn cảm xúc |
+| `predictor/train_sentiment.py` | Huấn luyện pipeline NLP |
+| `predictor/sentiment_model.pkl` | TF-IDF và Logistic Regression đã fit |
+| `predictor/sentiment_metrics.json` | Chỉ số holdout NLP |
+| `predictor/sentiment.py` | Nạp artifact và suy luận cảm xúc |
+| `predictor/views.py` | Chọn mô hình định giá, tính confidence và gọi mô hình cảm xúc |
 
-75% chỉ mô tả 20 câu holdout của tập demo. Source không lưu precision, recall, F1 hoặc confusion matrix, nên tài liệu không tự tạo các số đó.
+Artifact được nạp khi tiến trình Django import `predictor/views.py` và `predictor/sentiment.py`. Sau khi huấn luyện/thay artifact, cần khởi động lại server để nạp phiên bản mới.
 
-### 7.5 Pipeline đóng góp vào website như thế nào?
+## 7. Huấn luyện lại ba mô hình
 
-Trong `review_create_view()`:
+Kích hoạt môi trường ảo trước khi chạy các lệnh dưới đây.
 
-1. Django yêu cầu đăng nhập.
-2. Form kiểm tra số sao và nội dung.
-3. Ràng buộc database bảo đảm một user chỉ đánh giá một tin một lần.
-4. `analyze_sentiment(review.noi_dung)` tạo nhãn và điểm.
-5. `DanhGiaXe` lưu kết quả cùng người dùng, tin, hãng, dòng, sao và thời gian.
-6. `listing_detail.html` hiển thị “Tích cực” nền xanh hoặc “Tiêu cực” nền đỏ cùng điểm xác suất.
-
-Mô hình giúp người xem quét nhanh xu hướng nội dung, nhưng không thay thế số sao và không xác minh nhận xét đúng hay sai. Khi artifact không nạp được, code trả fallback `tich_cuc, 0.5`; đây là hành vi an toàn để chức năng không lỗi, không phải dự đoán có độ tin cậy.
-
-### 7.6 Cách diễn đạt khi thuyết trình
-
-> TF-IDF là bước biến văn bản thành vector số bằng các cụm ký tự 2–5. Character n-gram giúp chịu lỗi chính tả và biến thể cách viết tốt hơn trên tập nhỏ. Logistic Regression nhận vector này, tính xác suất tích cực và chọn nhãn theo ngưỡng 0,5. Dù có chữ Regression, nó đang làm phân loại cảm xúc, hoàn toàn không tham gia dự đoán giá xe.
-
-Do quy mô dữ liệu nhỏ, kết quả chỉ hỗ trợ phân loại sơ bộ; số sao do người dùng chọn vẫn là thông tin đánh giá chính.
-
-## 8. Chức năng web và phân quyền
-
-| Chức năng | URL | Quyền truy cập |
-|---|---|---|
-| Trang chủ và form định giá | `/` | Công khai |
-| API dự đoán | `/predict/` | Công khai; lưu lịch sử khi đã đăng nhập |
-| Ước tính TCO | `/tco-estimate/` | Công khai |
-| Đăng ký / đăng nhập | `/register/`, `/login/` | Công khai |
-| Tài khoản | `/account/` | Người dùng đăng nhập |
-| Sàn xe | `/marketplace/` | Công khai |
-| Đăng bán xe | `/marketplace/dang-ban/` | Người dùng đăng nhập |
-| Gợi ý giá cho tin đăng | `/marketplace/goi-y-gia/` | Người dùng đăng nhập |
-| Chi tiết tin | `/marketplace/<id>/` | Công khai |
-| Sửa/xóa tin | `/marketplace/<id>/sua/`, `/xoa/` | Chủ tin |
-| Gửi đánh giá | `/marketplace/<id>/danh-gia/` | Người dùng đăng nhập |
-| So sánh xe | `/compare/`, `/compare-api/` | Công khai |
-| Thống kê | `/statistics/` | Công khai |
-| Lịch sử dự đoán | `/history/` | Người dùng đăng nhập |
-| Phòng mô hình AI | `/model-visualization/` | Staff |
-| API activation | `/model-visualization/data/` | Staff |
-| Danh sách dòng xe/năm | `/get-models/`, `/get-nam-sx/` | Công khai |
-| Django admin | `/admin/` | Staff/superuser theo quyền Django |
-
-### Kết quả định giá trên trang chủ
-
-Sau khi nhập thông tin xe, người dùng nhận được:
-
-- Giá dự đoán theo triệu VND.
-- Khoảng dao động tham khảo ±5%.
-- Giá gốc tham chiếu và tỷ lệ khấu hao.
-- Độ tin cậy ước tính.
-- Phân tích chi tiết và dữ liệu đầu vào đã chọn.
-
-### So sánh hai xe
-
-Mỗi xe được dự đoán độc lập bằng cùng luồng mô hình. Giao diện đối chiếu giá dự đoán, giá thị trường nếu có, giá xe mới tham chiếu, khoảng giá, khấu hao và độ tin cậy; sau đó nêu xe có giá trị thị trường cao hơn và mức chênh lệch.
-
-### Sàn xe và đánh giá
-
-Người dùng có thể đăng một xe kèm ảnh, thông số, giá rao và thông tin liên hệ. Hệ thống dùng cùng hàm dự đoán để đề xuất giá AI. Chỉ chủ tin mới được sửa hoặc xóa tin. Mỗi tài khoản chỉ được tạo một đánh giá cho một tin; nội dung đánh giá được đưa qua mô hình NLP để lưu nhãn cảm xúc.
-
-## 9. Giá thị trường, crawler và TCO
-
-### 9.1 Mặt bằng giá thị trường
-
-Giá thị trường tổng hợp từ:
-
-- Các tin đăng đang hoạt động trong ValuDrive Marketplace.
-- Bản ghi `GiaThiTruong` được thu thập trong 30 ngày gần nhất.
-- Cùng hãng và dòng xe, ưu tiên năm sản xuất trong phạm vi ±2 năm.
-
-Kết quả bao gồm số mẫu, khoảng giá và mức giá đại diện. Nếu không đủ dữ liệu phù hợp, giao diện hiển thị rõ trạng thái chưa có dữ liệu thay vì tự tạo số liệu thị trường.
-
-### 9.2 Crawler giá công khai
-
-Management command hỗ trợ đọc JSON-LD từ một URL công khai được phép thu thập, có kiểm tra `robots.txt`:
+Chuẩn hóa dataset giá:
 
 ```powershell
-python manage.py crawl_market_prices `
-  --source chotot `
-  --url "https://example.com/tin-xe" `
-  --brand "Toyota" `
-  --model "Camry" `
-  --year 2024
+python predictor/prepare_cars_dataset.py
 ```
 
-`--source` nhận `chotot`, `bonbanh` hoặc `khac`. Người vận hành phải tuân thủ điều khoản của website, bản quyền dữ liệu, giới hạn truy cập và quy định pháp luật. Command không vượt qua đăng nhập, CAPTCHA hay cơ chế chống thu thập.
+Huấn luyện Extra Trees:
 
-### 9.3 Ước tính tổng chi phí sở hữu
-
-TCO hỗ trợ thời hạn 3 hoặc 5 năm:
-
-```text
-TCO = khấu hao dự kiến + chi phí năng lượng + chi phí bảo dưỡng
+```powershell
+python predictor/train_extra_trees.py
 ```
 
-Giả định hiện tại:
+Kết quả chính: `car_extra_trees.pkl` và `model_metrics.json`.
 
-| Nhiên liệu | Mức tiêu thụ | Đơn giá mặc định | Bảo dưỡng/năm |
-|---|---:|---:|---:|
-| Xăng | 8,0 lít/100 km | 25.000 VND/lít | 1,8% giá xe |
-| Dầu | 7,0 lít/100 km | 22.000 VND/lít | 2,0% giá xe |
-| Điện | 18,0 kWh/100 km | 3.500 VND/kWh | 1,2% giá xe |
-| Hybrid | 5,0 lít/100 km | 25.000 VND/lít | 1,6% giá xe |
+Huấn luyện CNN 1D + LSTM:
 
-Khấu hao được ước tính bằng cách gọi mô hình cho trạng thái hiện tại và trạng thái xe sau thời hạn đã chọn. Người dùng có thể điều chỉnh số km/năm và giá năng lượng trong giới hạn form.
-
-## 10. Cơ sở dữ liệu
-
-Dự án dùng SQLite trong cấu hình phát triển và Django ORM với các model chính:
-
-| Model | Vai trò |
-|---|---|
-| `User` | Tài khoản, xác thực và phân quyền Django |
-| `LichSuDuDoan` | Lưu thông số xe, giá dự đoán, khấu hao, độ tin cậy và người thực hiện |
-| `TinDangXe` | Tin bán xe, ảnh, giá rao, giá AI, liên hệ, trạng thái và chủ tin |
-| `DanhGiaXe` | Điểm sao, nội dung, cảm xúc, người đánh giá và tin được đánh giá |
-| `GiaThiTruong` | Giá tham khảo bên ngoài, nguồn, URL và thời điểm thu thập |
-
-File `db.sqlite3` và thư mục `media/` là dữ liệu runtime cục bộ, được loại khỏi Git theo `.gitignore`.
-
-## 11. Cấu trúc source code và artifact
-
-```text
-valudrive/
-├── manage.py
-├── requirements.txt
-├── README.md
-├── car_price_project/             # Cấu hình Django đang chạy
-├── predictor/
-│   ├── models.py                  # Các model nghiệp vụ
-│   ├── views.py                   # Luồng web, dự đoán, TCO, marketplace
-│   ├── urls.py                    # URL của ứng dụng
-│   ├── forms.py                   # Form tài khoản, tin đăng, đánh giá
-│   ├── tests.py                   # Kiểm thử dữ liệu, AI và nghiệp vụ
-│   ├── prepare_cars_dataset.py    # Chuẩn hóa và gắn nguồn nhãn
-│   ├── train_extra_trees.py       # Huấn luyện mô hình định giá chính
-│   ├── train_model.py             # Huấn luyện CNN 1D + LSTM
-│   ├── neural_features.py         # Tạo chuỗi vòng đời 6 × 14
-│   ├── train_sentiment.py         # Huấn luyện mô hình NLP
-│   ├── sentiment.py               # Nạp và suy luận cảm xúc
-│   ├── management/commands/
-│   │   └── crawl_market_prices.py # Thu thập giá công khai
-│   ├── cars_dataset.csv
-│   ├── car_extra_trees.pkl
-│   ├── car_cnn_lstm.keras
-│   ├── neural_preprocessor.pkl
-│   ├── encoders.pkl
-│   ├── sentiment_model.pkl
-│   ├── model_metrics.json
-│   ├── neural_model_metrics.json
-│   └── sentiment_metrics.json
-├── templates/predictor/           # Giao diện Django
-└── static/predictor/              # CSS/JavaScript cho trực quan hóa
+```powershell
+python predictor/train_model.py
 ```
 
-Vai trò các artifact:
+Kết quả chính: `car_cnn_lstm.keras`, `neural_preprocessor.pkl`, `encoders.pkl` và `neural_model_metrics.json`.
 
-| Artifact | Nội dung |
-|---|---|
-| `car_extra_trees.pkl` | Pipeline TargetEncoder + Extra Trees đang định giá chính |
-| `model_metrics.json` | Audit dữ liệu và kết quả đánh giá Extra Trees |
-| `car_cnn_lstm.keras` | Mô hình neural dự phòng/trực quan hóa |
-| `neural_preprocessor.pkl` | Bộ chuẩn hóa chuỗi neural |
-| `encoders.pkl` | Encoder và metadata dùng cho neural |
-| `neural_model_metrics.json` | Chỉ số riêng của CNN/LSTM |
-| `sentiment_model.pkl` | Pipeline TF-IDF + Logistic Regression |
-| `sentiment_metrics.json` | Chỉ số của mô hình cảm xúc |
+Huấn luyện mô hình cảm xúc:
 
-Thư mục `valudrive/` lồng bên trong repository là bản cấu trúc cũ được lưu lại; các lệnh trong tài liệu này áp dụng cho project ở thư mục gốc chứa `manage.py`.
+```powershell
+python predictor/train_sentiment.py
+```
 
-## 12. Cài đặt và chạy dự án
+Kết quả chính: `sentiment_model.pkl` và `sentiment_metrics.json`.
 
-### 12.1 Yêu cầu
+Để so sánh hai mô hình giá đúng cách, cần huấn luyện cả hai trên cùng phiên bản CSV, lưu cùng indices train/validation/test và đánh giá cùng các nhóm thời gian, phân khúc giá, hãng và hãng–dòng chưa gặp. Không nên so trực tiếp hai file metrics hiện tại vì chúng đến từ snapshot và chiến lược split khác nhau.
 
-- Python phù hợp với TensorFlow 2.20 và các package trong `requirements.txt`.
+## 8. Cài đặt trên Windows PowerShell
+
+### Yêu cầu
+
+- Python tương thích với TensorFlow 2.20 và các package trong `requirements.txt`.
 - Các thư viện chính: Django 4.2+, scikit-learn 1.9.0, pandas, NumPy, joblib, TensorFlow 2.20.x và Pillow.
-
-### 12.2 Cài đặt trên Windows PowerShell
 
 Chạy tại thư mục chứa `manage.py`:
 
@@ -803,101 +509,17 @@ python -m venv .venv
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Mở `http://127.0.0.1:8000/`. Tài khoản tạo bằng `createsuperuser` có thể truy cập Django admin và phòng Mô hình AI.
+Lệnh `python manage.py migrate` tự tạo tài khoản quản trị dùng cho thuyết trình:
 
-Trên Linux/macOS, thay lệnh kích hoạt bằng:
-
-```bash
-source .venv/bin/activate
+```text
+Tên đăng nhập: admin
+Mật khẩu: admin
 ```
 
-### 12.3 Lưu ý triển khai
-
-Cấu hình hiện tại phục vụ phát triển: SQLite, `DEBUG=True` và `ALLOWED_HOSTS=['*']`. Trước khi triển khai thật cần đưa `SECRET_KEY` vào biến môi trường, tắt debug, giới hạn host, cấu hình static/media, chọn cơ sở dữ liệu phù hợp và dùng WSGI/ASGI server chuyên dụng.
-
-## 13. Huấn luyện lại mô hình
-
-### 13.1 Chuẩn hóa dữ liệu
-
-```powershell
-python predictor/prepare_cars_dataset.py
-```
-
-Script chuẩn hóa schema, loại năm tương lai và đảm bảo mỗi nhãn có nguồn `gia_uoc_luong` hoặc `gia_giao_dich_thuc`.
-
-### 13.2 Huấn luyện Extra Trees — mô hình chính
-
-```powershell
-python predictor/train_extra_trees.py
-```
-
-Kết quả ghi vào:
-
-- `predictor/car_extra_trees.pkl`.
-- `predictor/model_metrics.json`.
-
-Script thực hiện audit, random split, temporal split, split theo hãng–dòng chưa gặp, báo cáo theo phân khúc/hãng/nguồn nhãn và cuối cùng fit artifact triển khai trên toàn bộ dữ liệu hợp lệ.
-
-### 13.3 Huấn luyện CNN 1D + LSTM — tùy chọn
-
-```powershell
-python predictor/train_model.py
-```
-
-Kết quả ghi riêng vào `car_cnn_lstm.keras`, `neural_preprocessor.pkl`, `encoders.pkl` và `neural_model_metrics.json`.
-
-### 13.4 Huấn luyện mô hình cảm xúc — tùy chọn
-
-```powershell
-python predictor/train_sentiment.py
-```
-
-Sau khi thay artifact, cần khởi động lại Django để tiến trình nạp mô hình mới. Nên lưu lại phiên bản dataset, tham số, thời gian huấn luyện và kết quả test tương ứng với từng artifact.
-
-## 14. Kiểm thử
-
-Kiểm tra cấu hình Django:
-
-```powershell
-python manage.py check
-```
-
-Chạy toàn bộ test:
-
-```powershell
-python manage.py test
-```
-
-Bộ test hiện bao phủ các nhóm quan trọng:
-
-- Audit dữ liệu, năm tương lai, bản ghi trùng và nguồn nhãn giá.
-- Chia temporal và chia hãng–dòng để hạn chế leakage.
-- Tạo chuỗi vòng đời neural.
-- Tích hợp endpoint dự đoán với Extra Trees.
-- Quyền staff cho trang/API trực quan hóa mô hình.
-- Đăng nhập, quyền sở hữu và CRUD tin đăng.
-- Giá AI gợi ý, mặt bằng giá thị trường và crawler.
-- Đánh giá xe, NLP sentiment và ràng buộc một đánh giá/người/tin.
-- Ước tính TCO.
-
-## 15. Giới hạn và hướng phát triển
-
-1. Toàn bộ 16.845 nhãn hiện tại là giá ước lượng; chưa có tập giao dịch thật độc lập để xác nhận độ chính xác ngoài thị trường.
-2. Dataset chưa lưu đầy đủ ngày quan sát/giao dịch, nên temporal split đang dùng năm sản xuất làm đại diện cho thời gian.
-3. Một số hãng, dòng xe và phân khúc có ít mẫu; sai số có thể cao dù chỉ số tổng thể tốt.
-4. Extra Trees không ngoại suy tự nhiên tốt khi xuất hiện xe, công nghệ hoặc mức giá nằm ngoài phạm vi dữ liệu huấn luyện.
-5. Độ tin cậy là heuristic dựa trên độ phân tán của cây và MAE, không phải khoảng tin cậy đã hiệu chỉnh xác suất.
-6. Chuỗi CNN/LSTM là dữ liệu vòng đời mô phỏng, không phải chuỗi quan sát thực tế.
-7. Heatmap CNN/LSTM không giải thích quyết định của Extra Trees đang dùng để định giá chính.
-8. Mô hình cảm xúc dùng tập dữ liệu nhỏ và chỉ phù hợp minh họa.
-9. Giá thị trường từ tin đăng là giá chào bán, có thể khác giá giao dịch cuối cùng.
-
-Hướng phát triển ưu tiên là thu thập giá giao dịch thật có nguồn, bổ sung thời điểm quan sát, kiểm định trên dữ liệu ngoài mẫu, theo dõi drift, hiệu chỉnh khoảng dự đoán và bổ sung cơ chế giải thích phù hợp trực tiếp với Extra Trees.
-
----
-
-Tài liệu này mô tả source code và artifact đang có tại thời điểm **03/08/2026**. Khi thay dataset hoặc huấn luyện lại mô hình, cần cập nhật đồng thời các số liệu trong README và các file metrics tương ứng.
+Mở `http://127.0.0.1:8000/`. Tài khoản trên có thể truy cập Django admin và trang
+“Phòng mô hình AI”. Đây là mật khẩu demo, không sử dụng khi triển khai công khai.
+Các artifact đã có sẵn trong `predictor/`; nếu huấn luyện lại một mô hình, hãy dừng
+và chạy lại `python manage.py runserver` sau khi artifact mới được ghi xong.

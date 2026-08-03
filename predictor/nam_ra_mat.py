@@ -5,6 +5,7 @@ cho từng dòng xe — dùng làm năm bắt đầu hợp lệ trong selectbox 
 Năm kết thúc luôn lấy là NAM_HIEN_TAI (đặt trong views.py).
 """
 
+# Ánh xạ từng hãng và dòng xe đến năm bắt đầu xuất hiện trên thị trường.
 NAM_RA_MAT = {
     "Toyota": {
         "Camry":   2010,
@@ -100,10 +101,12 @@ NAM_RA_MAT = {
 }
 
 
+# Tạo danh sách năm sản xuất hợp lệ theo thứ tự từ mới đến cũ.
 def get_nam_options(hang_xe, ten_xe, nam_hien_tai=2025):
     """Trả về list năm hợp lệ [nam_hien_tai, ..., nam_bat_dau] (mới -> cũ)."""
     nam_bat_dau = NAM_RA_MAT.get(hang_xe, {}).get(ten_xe, 2010)
     nam_bat_dau = max(nam_bat_dau, 1990)
+    # Thu hẹp năm bắt đầu nếu dữ liệu ra mắt nằm sau năm tham chiếu.
     if nam_bat_dau > nam_hien_tai:
         nam_bat_dau = nam_hien_tai
     return list(range(nam_hien_tai, nam_bat_dau - 1, -1))

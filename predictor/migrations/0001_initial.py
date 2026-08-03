@@ -3,13 +3,16 @@
 from django.db import migrations, models
 
 
+# Khởi tạo schema đầu tiên cho ứng dụng predictor.
 class Migration(migrations.Migration):
 
     initial = True
 
+    # Migration đầu tiên không phụ thuộc migration nào trước đó.
     dependencies = [
     ]
 
+    # Tạo bảng lưu lịch sử dự đoán cùng các trường đầu vào và giá kết quả.
     operations = [
         migrations.CreateModel(
             name='LichSuDuDoan',

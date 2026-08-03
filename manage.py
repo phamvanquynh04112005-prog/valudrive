@@ -4,9 +4,11 @@ import os
 import sys
 
 
+# Khởi chạy tiện ích dòng lệnh của Django với cấu hình dự án hiện tại.
 def main():
     """Run administrative tasks."""
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'car_price_project.settings')
+    # Nạp bộ thực thi lệnh và báo lỗi rõ ràng khi môi trường thiếu Django.
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
@@ -18,5 +20,6 @@ def main():
     execute_from_command_line(sys.argv)
 
 
+# Chỉ gọi hàm chính khi tệp được chạy trực tiếp.
 if __name__ == '__main__':
     main()

@@ -3,12 +3,15 @@
 from django.db import migrations, models
 
 
+# Mở rộng bảng lịch sử với metadata, độ tin cậy và nhãn tiếng Việt.
 class Migration(migrations.Migration):
 
+    # Chạy sau migration khởi tạo bảng lịch sử dự đoán.
     dependencies = [
         ('predictor', '0001_initial'),
     ]
 
+    # Cập nhật tùy chọn model, thêm trường và chuẩn hóa verbose_name của các cột.
     operations = [
         migrations.AlterModelOptions(
             name='lichsududoan',
