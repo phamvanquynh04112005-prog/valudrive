@@ -15,6 +15,21 @@ class DemoAdminMigrationTests(TestCase):
         self.assertTrue(admin_user.is_active)
         self.assertTrue(admin_user.is_staff)
         self.assertTrue(admin_user.is_superuser)
+
+    def test_demo_marketplace_listing_is_created_by_migration(self):
+        from .models import TinDangXe
+
+        listing = TinDangXe.objects.get(
+            tieu_de='VF5 Cần Chuyển Nhượng',
+            hang_xe='VinFast',
+            ten_xe='VF5',
+            nam_san_xuat=2024,
+        )
+
+        self.assertEqual(listing.nguoi_ban.username, 'admin')
+        self.assertEqual(listing.hinh_anh.name, 'demo/vf5-marketplace.jpg')
+        self.assertEqual(listing.gia_rao, 315.0)
+        self.assertEqual(listing.trang_thai, 'dang_ban')
 from .prepare_cars_dataset import (
     PRICE_SOURCE_COLUMN,
     PRICE_SOURCE_ESTIMATED,
