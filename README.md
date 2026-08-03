@@ -523,3 +523,8 @@ Mở `http://127.0.0.1:8000/`. Tài khoản trên có thể truy cập Django ad
 “Phòng mô hình AI”. Đây là mật khẩu demo, không sử dụng khi triển khai công khai.
 Các artifact đã có sẵn trong `predictor/`; nếu huấn luyện lại một mô hình, hãy dừng
 và chạy lại `python manage.py runserver` sau khi artifact mới được ghi xong.
+
+Migration cũng tạo một tin marketplace mẫu **VinFast VF5 2024** và sử dụng ảnh tại
+`media/demo/vf5-marketplace.jpg`. Nhờ đó tài khoản admin và tin mẫu đều xuất hiện
+trên máy mới sau `python manage.py migrate`; các tin do người dùng đăng thêm vẫn chỉ
+nằm trong database của môi trường đó.
